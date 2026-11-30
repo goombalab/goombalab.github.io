@@ -48,6 +48,8 @@
 .ripple-chart-switcher .rc-mode-option span { display: block; padding: 6px 10px; border: 1px solid var(--rc-grid); border-radius: 5px; color: var(--rc-muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
 .ripple-chart-switcher .rc-mode-option input:checked + span { border-color: var(--rc-fg); color: var(--rc-fg); background: var(--rc-popover); }
 .ripple-chart-switcher .rc-mode-option input:focus-visible + span { outline: 2px solid var(--rc-fg); outline-offset: 3px; }
+.mamba-conv-controls { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.mamba-conv-controls legend { color: var(--rc-muted); margin: 0 0 3px; padding: 0; font: inherit; font-size: 12px; }
 .ripple-chart .rc-curve { transition: opacity .12s ease; }
 @media (prefers-color-scheme: dark) {
   .ripple-chart, .ripple-chart-switcher { --rc-fg: var(--foreground, #e6eaf0); --rc-muted: var(--muted-foreground, #abb6c6); --rc-bg: var(--background, #131920); --rc-grid: var(--border, #344150); --rc-popover: var(--popover, #1a2430); --rc-final-color: #8da7cf; }

@@ -51,9 +51,15 @@
     if (!host) throw new Error('RippleCharts: mount target does not exist.');
     const reference = data.referenceCompute || 1e20;
     const relative = Boolean(options.relative);
+    const [filledLabel, openLabel] = options.markerLabels || [
+      relative ? 'Within each baseline’s fit range' : 'Within fit range', 'Extrapolated range'
+    ];
+    const suppliedCE = type === 'efficiency' && data.series.every(s => Array.isArray(s.observations));
+    const defaultSeries = options.defaultSeries || FINAL;
+    const gainLabel = options.gainLabel || gain;
     const seriesLabel = series => relative ? series.comparisonLabel : label(series.key);
     let baseline = options.baseline || 'v1.0';
-    if (!data.fits[baseline]) throw new Error(`RippleCharts: missing fit for ${baseline}.`);
+    if (!suppliedCE && !data.fits[baseline]) throw new Error(`RippleCharts: missing fit for ${baseline}.`);
     const id = `ripple-${++counter}`;
     const root = node('figure', { class: 'ripple-chart', 'data-chart': type });
     const title = node('figcaption', { id: `${id}-title`, class: 'rc-caption' });
@@ -61,7 +67,7 @@
     const legend = node('div', { class: 'rc-legend', 'aria-label': relative ? 'Select a recipe comparison' : 'Select a recipe' });
     const rangeKey = node('div', { class: 'rc-range-key' });
     const tooltip = node('div', { class: 'rc-tooltip', role: 'tooltip', id: `${id}-tip`, hidden: '' });
-    let destroyed = false, pinned = FINAL, active = null;
+    let destroyed = false, pinned = options.initialSeries || defaultSeries, active = null;
     let pointerSeries = null, focusSeries = null, inputMode = 'pointer', selectionFrame = null;
     let groups = [], targets = [], labelGroups = [], legendButtons = [];
     root.setAttribute('aria-labelledby', title.id);
@@ -137,11 +143,11 @@
       tooltip.style.left = `${left}px`;
       tooltip.style.top = `${top}px`;
     }
-    function pointTarget(x, y, series, point, fit) {
+    function pointTarget(x, y, series, point, fit, index) {
       const btn = node('button', { type: 'button', class: 'rc-point-target', 'data-series': series.key,
-        'data-point-index': series.points.findIndex(([c,l]) => c === point.c && l === point.loss) + 1,
+        'data-point-index': index + 1,
         'data-status': type === 'fit' ? 'observed' : point.inside ? 'within-fit-range' : 'extrapolated',
-        'aria-label': `${seriesLabel(series)}: compute ${point.c.toExponential(3)} FLOPs, loss ${point.loss.toFixed(3)}${type === 'efficiency' ? `, compute efficiency ${point.ce.toFixed(2)} times, ${point.inside ? 'within fit range' : 'extrapolated fit'}` : `, predicted loss ${predict(point.c, fit, reference).toFixed(4)}`}` });
+        'aria-label': `${seriesLabel(series)}${point.scale ? ' ' + point.scale : ''}: compute ${point.c.toExponential(3)} FLOPs, loss ${point.loss.toFixed(3)}${type === 'efficiency' ? `, compute efficiency ${options.gainLabel ? gainLabel(point.ce) : `${point.ce.toFixed(2)} times`}, ${point.inside ? 'within fit range' : 'extrapolated fit'}` : `, predicted loss ${predict(point.c, fit, reference).toFixed(4)}`}` });
       btn.style.left = `${x}px`; btn.style.top = `${y}px`;
       if (type === 'efficiency') {
         bindSelection(btn, series.key, false);
@@ -158,7 +164,7 @@
     }
     function makeAxes(svg, width, height, x, y, bounds, kind) {
       const { left, right, top, bottom } = bounds;
-      const powers = width < 430 ? [19, 21] : [19, 20, 21, 22];
+      const powers = options.xPowers || (width < 430 ? [19, 21] : [19, 20, 21, 22]);
       powers.forEach(power => {
         const xx = x(10 ** power);
         if (xx >= left && xx <= width - right) {
@@ -168,6 +174,7 @@
       });
       let ticks;
       if (kind === 'fit') ticks = [1, 1.2, 1.4, 1.6, 1.8, 2];
+      else if (options.yTicks) ticks = options.yTicks;
       else {
         ticks = [.25, .5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
         if (bounds.yMax > 1024) {
@@ -195,19 +202,23 @@
       const width = Math.max(280, Math.round(root.clientWidth));
       const height = (width < 450 ? 340 : 390) - (type === 'fit' ? 20 : 0);
       const bounds = { left: width < 450 ? 57 : 65, right: 25, top: type === 'fit' ? 12 : 32, bottom: 55 };
-      const fit = data.fits[baseline];
+      const fit = suppliedCE ? null : data.fits[baseline];
       const base = data.series.find(s => s.key === baseline);
       if (!base) throw new Error('RippleCharts: required baseline series missing.');
       groups = []; targets = []; labelGroups = []; legendButtons = [];
       active = null; pointerSeries = null; focusSeries = null;
       plot.replaceChildren(); legend.replaceChildren(); rangeKey.replaceChildren();
-      title.textContent = type === 'fit' ? `${label(baseline)} baseline fit` : relative ? 'Compute efficiency relative to the previous ladder version' : `Compute efficiency relative to ${label(baseline)}`;
+      title.textContent = options.caption || (type === 'fit' ? `${label(baseline)} baseline fit` : relative ? 'Compute efficiency relative to the previous ladder version' : `Compute efficiency relative to ${label(baseline)}`);
       const svg = svgNode('svg', { class: 'rc-svg', width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-labelledby': `${id}-svg-title ${id}-svg-desc` });
       svg.append(svgNode('title', { id: `${id}-svg-title` }, title.textContent));
-      svg.append(svgNode('desc', { id: `${id}-svg-desc` }, type === 'fit' ? 'Published baseline observations and power law fitted to all six points. Each point has keyboard and pointer details.' : relative ? 'Equal-loss compute ratio versus training compute, with each comparison using its own fitted baseline. v1.5 is compared with v1.3. Filled circles are within that baseline’s measured range; open circles extrapolate. Select or hover a comparison to show its gains.' : 'Equal-loss compute ratio versus training compute. Filled circles are within baseline support; open circles extrapolate. Select or hover a recipe to show its gains.'));
+      const description = type === 'fit'
+        ? 'Published baseline observations and power law fitted to all six points. Each point has keyboard and pointer details.'
+        : `Equal-loss compute ratio versus training compute. ${relative ? 'Each comparison uses its own fitted baseline. v1.5 is compared with v1.3. ' : ''}Filled circles: ${filledLabel}. Open circles: ${openLabel}. Select or hover a series to show its gains.`;
+      svg.append(svgNode('desc', { id: `${id}-svg-desc` }, description));
       plot.append(svg);
-      const xMin = type === 'fit' ? Math.min(...base.points.map(p => p[0])) / 1.35 : 3.5e18;
-      const xMax = type === 'fit' ? Math.max(...base.points.map(p => p[0])) * 1.25 : 1.3e22;
+      const [xMin, xMax] = options.xRange || (type === 'fit'
+        ? [Math.min(...base.points.map(p => p[0])) / 1.35, Math.max(...base.points.map(p => p[0])) * 1.25]
+        : [3.5e18, 1.3e22]);
       const x = c => bounds.left + (Math.log10(c) - Math.log10(xMin)) / (Math.log10(xMax) - Math.log10(xMin)) * (width - bounds.left - bounds.right);
       if (type === 'fit') {
         const losses = base.points.map(p => p[1]);
@@ -225,38 +236,41 @@
         svg.append(svgNode('polyline', { points: coords.join(' '), fill: 'none', stroke: seriesColor(base), 'stroke-width': 2.3, 'data-fit-segment': 'fitted' }));
         base.points.forEach(([c,l], index) => {
           svg.append(svgNode('circle', { cx: x(c), cy: y(l), r: 4.1, fill: seriesColor(base), stroke: seriesColor(base), 'stroke-width': 1, 'data-point-index': index + 1 }));
-          pointTarget(x(c), y(l), base, { c, loss: l }, fit);
+          pointTarget(x(c), y(l), base, { c, loss: l }, fit, index);
         });
       } else {
-        const series = data.series.slice().sort((a,b) => a.key === FINAL ? -1 : b.key === FINAL ? 1 : a.key.localeCompare(b.key));
+        const series = suppliedCE ? data.series : data.series.slice().sort((a,b) => a.key === FINAL ? -1 : b.key === FINAL ? 1 : a.key.localeCompare(b.key));
         const all = series.map(s => {
+          if (suppliedCE) return s;
           const comparisonFit = relative ? data.fits[s.baselineKey] : fit;
           if (!comparisonFit) throw new Error(`RippleCharts: missing fit for ${s.baselineKey}.`);
           return { ...s, fit: comparisonFit, observations: s.points.map(([c,l]) => observation(c,l,comparisonFit,reference)) };
         });
         const shown = all.map(s => ({ ...s, visible: s.observations.filter(p => p.finite) }));
         const values = shown.flatMap(s => s.visible.map(p => p.ce));
-        bounds.yMin = Math.min(.5, Math.min(...values) / 1.25);
-        bounds.yMax = Math.max(4, Math.max(...values) * 1.5);
-        const y = value => height - bounds.bottom - (Math.log(value) - Math.log(bounds.yMin)) / Math.log(bounds.yMax / bounds.yMin) * (height - bounds.bottom - bounds.top);
+        [bounds.yMin, bounds.yMax] = options.yRange || [Math.min(.5, Math.min(...values) / 1.25), Math.max(4, Math.max(...values) * 1.5)];
+        const transform = options.linearY ? value => value : Math.log;
+        const y = value => height - bounds.bottom - (transform(value) - transform(bounds.yMin)) /
+          (transform(bounds.yMax) - transform(bounds.yMin)) * (height - bounds.bottom - bounds.top);
         makeAxes(svg, width, height, x, y, bounds, 'efficiency');
         svg.append(svgNode('line', { x1: bounds.left, x2: width-bounds.right, y1: y(1), y2: y(1), class: 'rc-axis', 'stroke-dasharray': '4 4' }));
         shown.forEach(series => {
           const g = svgNode('g', { class: 'rc-curve', 'data-series': series.key });
           const gains = svgNode('g', { 'data-gains': series.key, 'pointer-events': 'none' });
           let last = null;
-          series.observations.forEach(p => {
+          series.observations.forEach((p, index) => {
             const visible = p.finite;
             if (!visible) { last = null; return; }
-            if (last) g.append(svgNode('line', { x1: x(last.c), x2: x(p.c), y1: y(last.ce), y2: y(p.ce), stroke: seriesColor(series), 'stroke-width': series.key === FINAL ? 2.3 : 1.7, 'stroke-dasharray': last.inside && p.inside ? 'none' : '4 4' }));
-            g.append(svgNode('circle', { cx: x(p.c), cy: y(p.ce), r: 4.2, fill: p.inside ? seriesColor(series) : 'var(--rc-bg)', stroke: seriesColor(series), 'stroke-width': 1.8 }));
-            pointTarget(x(p.c), y(p.ce), series, p, series.fit);
+            const filled = p.filled ?? p.inside;
+            if (last) g.append(svgNode('line', { x1: x(last.c), x2: x(p.c), y1: y(last.ce), y2: y(p.ce), stroke: seriesColor(series), 'stroke-width': series.key === FINAL ? 2.3 : 1.7, 'stroke-dasharray': (last.filled ?? last.inside) && filled ? 'none' : '4 4' }));
+            g.append(svgNode('circle', { cx: x(p.c), cy: y(p.ce), r: 4.2, fill: filled ? seriesColor(series) : 'var(--rc-bg)', stroke: seriesColor(series), 'stroke-width': 1.8 }));
+            pointTarget(x(p.c), y(p.ce), series, p, series.fit, index);
             last = p;
           });
           let prior = null;
           series.visible.forEach(p => {
             let yy = y(p.ce) - 12;
-            const xx = x(p.c), text = gain(p.ce), textWidth = text.length * 6.5;
+            const xx = x(p.c), text = gainLabel(p.ce), textWidth = text.length * 6.5;
             if (prior && xx - prior.x < (textWidth + prior.w) / 2 + 3 && Math.abs(yy - prior.y) < 14) yy -= 15;
             yy = Math.max(12, yy);
             gains.append(svgNode('text', { x: xx, y: yy, 'text-anchor': 'middle', class: 'rc-gain' }, text));
@@ -270,8 +284,8 @@
           legend.append(button); legendButtons.push({ key: series.key, el: button });
         });
         const fillKey = node('span'), openKey = node('span');
-        fillKey.append(node('i', { class: 'rc-range-dot', 'aria-hidden': 'true' }), document.createTextNode(relative ? 'Within each baseline’s fit range' : 'Within fit range'));
-        openKey.append(node('i', { class: 'rc-range-dot rc-open', 'aria-hidden': 'true' }), document.createTextNode('Extrapolated baseline fit'));
+        fillKey.append(node('i', { class: 'rc-range-dot', 'aria-hidden': 'true' }), document.createTextNode(filledLabel));
+        openKey.append(node('i', { class: 'rc-range-dot rc-open', 'aria-hidden': 'true' }), document.createTextNode(openLabel));
         rangeKey.append(fillKey, openKey);
         setActive(pinned);
       }
@@ -280,7 +294,7 @@
     root.addEventListener('keydown', event => {
       inputMode = 'keyboard';
       if (event.key === 'Escape') {
-        hideTooltip(); pinned = FINAL; pointerSeries = null; focusSeries = null;
+        hideTooltip(); pinned = defaultSeries; pointerSeries = null; focusSeries = null;
       }
       if (type === 'efficiency') scheduleSelection();
     });
@@ -292,9 +306,10 @@
     if (observer) observer.observe(root); else global.addEventListener('resize', draw);
     draw();
     return {
+      get pinnedSeries() { return pinned; },
       setBaseline(key) {
-        if (!data.fits[key]) throw new Error(`RippleCharts: missing fit for ${key}.`);
-        baseline = key; pinned = FINAL; draw();
+        if (!data.fits || !data.fits[key]) throw new Error(`RippleCharts: missing fit for ${key}.`);
+        baseline = key; pinned = defaultSeries; draw();
       },
       destroy() { destroyed = true; if (selectionFrame !== null) global.cancelAnimationFrame(selectionFrame); if (observer) observer.disconnect(); else global.removeEventListener('resize', draw); root.remove(); }
     };
@@ -325,8 +340,9 @@
       mode = nextMode;
       inputs.forEach(input => { input.checked = input.value === mode; });
       root.dataset.mode = mode;
+      const caption = mode === 'v1.0' ? 'Compute efficiency relative to Ripple v1.0' : undefined;
       chart = mount(chartHost, mode === 'previous' ? relativeData : data,
-        { ...options, baseline: 'v1.0', relative: mode === 'previous' }, 'efficiency');
+        { caption, ...options, baseline: 'v1.0', relative: mode === 'previous' }, 'efficiency');
     }
     controls.addEventListener('change', event => {
       if (event.target.matches('input[type="radio"]')) setMode(event.target.value);
