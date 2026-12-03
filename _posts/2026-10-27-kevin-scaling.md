@@ -17,7 +17,6 @@ bibliography: kevin-scaling.bib
 
 # Keep these names in sync with the section headings below.
 toc:
-  - name: Some context
   - name: What is compute efficiency?
     subsections:
         - name: So what, why care?
@@ -32,17 +31,22 @@ toc:
   - name: Some closing thoughts
 ---
 
-I intend this piece to be a more informal, stream-of-consciousness style of writing.
-
 For months now, I've started to notice that many industry practices for architecture and modeling research have not really percolated into academia.
 There has been a host of very informative tech report releases this fall, and many of the pretraining recipes, notably scaling methodology, were aspects I had picked up during my summer internship but rarely saw in papers from academia.
 Compute efficiency, one metric crucial to scaling progress in industry, has really molded how I think about pretraining and architecture research recently.
-I haven't seen it as prevalently in academic papers, which is unfortunate as we live in an age where scaling is all you need.
+
+I would like to see it more prevalent in academic papers
+Hopefully by the end of this blog, you will be able to understand how even small-scale research, done right, can predictibly lead to large-scale improves.
+
+In the age of where scaling is all you need, 
+> Research papers should properly compute and report compute efficiency in the age of scaling.
+
+{% details Some context on why I wrote this blog (feel free to skip). %}
+
+I intend this piece to be a more informal, stream-of-consciousness style of writing.
 
 For some reason -- maybe partially to procrastinate working on my thesis proposal<d-footnote>If you are reading this, I have passed.</d-footnote>, or partially to spew my opinions into the ether in some subconscious effort to immortalize myself in model weights -- I finally decided to reflect, gather my thoughts, and write a blog on *compute efficiency* and architecture research in academia in the age of scaling.
 Hopefully, the pretraining data-filter deems my writing *high quality* enough not to be pruned before making it into the gradients.
-
-## Some context
 
 I spent this most recent summer working on pretraining.
 I have returned to Pittsburgh a lot more opinionated than when I left, much to the annoyance of some of my friends.
@@ -54,13 +58,15 @@ If you've discussed pretraining research with me anytime in the past two, three 
 I probably also recommended you read the [MAI tech report](https://microsoft.ai/pdf/mai-thinking-1.pdf), which I think anyone who wants to get a sense of how industry makes pretraining changes should read.
 Reflection's [Beam model technical report](https://reflection.ai/documents/beam-model-tech-report) is also a great read, especially their "Scaling Methodology" section, which overlaps with some of the content in this blog.
 
+{% enddetails %}
+
 ## What is compute efficiency?
 
-**Compute efficiency** (CE) itself is a metric of how compute effective an architectural change is.
+**Compute efficiency** (CE), not to be confused with cross-entropy, itself is a metric of how compute effective an architectural change is.
 Concretely, it measures the relative compute a baseline would need to reach the same performance as a proposed change <d-cite key="gundlach2025originalgorithmicprogressai,microsoft2026mai"></d-cite>.
 
 To estimate the amount of compute a baseline would need, one could train a very granular assortment of baseline configurations of varying model scale, *but* researchers have found that the performance of models<d-footnote>Because we are discussing pretraining, the usual <em>one true metric</em> is pretraining loss. However, there are some caveats to this that I will discuss later.</d-footnote> usually follows a predictable trend, hence scaling laws.
-Thus, a standard power-law is fit to the losses of a baseline across its scaling ladder, i.e., at multiple model scales, each with some fixed token-per-parameter (TPP) ratio.
+Thus, a standard power-law is fit to the losses of a baseline across its scaling ladder, i.e., at multiple model scales, each with some *fixed token-per-parameter (TPP) ratio*.
 
 To estimate the baseline compute needed, a standard power-law scaling curve is fit to its performance $L(C)$, i.e., pretraining validation loss, across compute budgets $C$ (usually FLOPs):
 
@@ -76,7 +82,7 @@ $$
 where $E$ is the fit irreducible loss, $A$ is the scaling coefficient, and $\alpha$ is the scaling exponent.
 Getting a good baseline fit by nailing the scaling recipe is crucial.
 We want the fit to extrapolate well, and we will see what happens if the fit deviates from true performance later in the blog.
-While I won't go into too much detail about developing robust scaling recipes, there are quite a few informative papers and blogs that have come out in recent years: the line of work from [the Marin team's Delphi project](https://openathena.ai/blog/delphi/) was very nice.
+While I won't go into too much detail about developing robust scaling recipes, there are quite a few informative papers and blogs that have come out in recent years: the line of work from the Marin team's [Delphi project](https://openathena.ai/blog/delphi/) was very nice.
 
 With the baseline set, we can now compare other setups to it.
 The general idea is that a better setup should be able to reach the baseline's performance with less compute; that extra compute can then be saved or used to further train the better variant.
@@ -97,6 +103,8 @@ This sentiment is also supported by the most recent Beam report out of Reflectio
 
 There are other variants beyond the standard compute efficiency covered in this blog, such as MFU-adjusted or wall-clock-adjusted compute efficiency.
 While compute requirements are generally a decent proxy for speed, certain algorithms may have fundamental trade-offs, e.g., BPTT, which some of these compute efficiency variants would capture better. 
+As mentioned above, to fit compute-efficiency properly, keep the tokens-per-parameter (TPP) fixed.
+This is something that many academic architecture papers don't take into consideration (mine included!), most likely for historical reasons; I discuss this more later in the blog.
 
 {% details Why fix TPP? %}
 
@@ -105,7 +113,7 @@ Thus, holding TPP fixed keeps the relative allocation of parameter count to toke
 And while the original paper suggested that 20 TPP was the optimal ratio, we live in a world where models are overtrained for many reasons, e.g., serving constraints, infrastructure limitations for larger models, etc <d-cite key="sardana2024beyond,grattafiori2024llama"></d-cite>.
 So, what should the TPP be fixed to?
 
-The [second MAI pretraining report](https://microsoft.ai/news/frontier-pre-training-at-microsoft-ai/), which I also highly recommend, seems to fix the TPP to 625<d-footnote>Based on final 50T tokens at 80B active parameters.</d-footnote>, as their scaling ladders were used to estimate the final “hero run”, aka final model.
+The [second MAI pretraining report](https://microsoft.ai/news/frontier-pre-training-at-microsoft-ai/), which I also highly recommend, seems to fix the TPP to 625<d-footnote>Based on final 50T tokens at 80B active parameters.</d-footnote>, as their scaling ladders were used to estimate the final "hero run", aka final model.
 I would imagine other labs are doing something similar.
 Fortunately, the scaling of overtrained models is also predictable <d-cite key="gadre2024reliable"></d-cite>.
 
@@ -125,7 +133,7 @@ However, a positive CE that declines with compute would be a cause for concern, 
 
 ## Compute efficiency in practice
 
-Let's look at a real-life example of CE (not to be confused with cross-entropy!) in action.
+Let's look at a real-life example of compute efficiency in action.
 Here is the scaling plot from Ricursive's Ripple-65B release <d-cite key="ricursive2026ripple"></d-cite>.
 
 {% include figure.liquid
@@ -136,9 +144,9 @@ Here is the scaling plot from Ricursive's Ripple-65B release <d-cite key="ricurs
 In the figure, we see a variant of compute efficiency at work.
 Instead of determining the amount of compute required by the baseline to reach the *Final* Ripple point, here it is inverted where it is estimating the amount of compute it would take the *Final* Ripple recipe to reach the baseline performance.
 
-Plots like these are quite common, but at least for me, are generally a bit hard to decipher, especially when I'm trying to determine the marginal utility of changes.
+Plots like these are quite common, but at least for me, are generally a bit hard to decipher, especially when I'm trying to determine the marginal utility of changes<d-footnote>Maybe a skill issue on my end ¯\\_(ツ)_/¯.</d-footnote>.
 Compute efficiency plots look cleaner in my opinion, because they directly plot the multiplier at each scale.
-But maybe this is a skill issue on my end ¯\\_(ツ)_/¯.
+Let's take the data from the original Ripple plot and rearrange it to make the trends more apparent.
 
 ### Fitting the baseline
 Using Ripple v1.0 as the baseline<d-footnote>I didn't use the Olmo3 runs as the baseline on purpose, as they gave a poor fit. This might be due to the non-optimal training hyperparameters: something the Ricursive blog alludes to based on the batch size and learning rate adjustments made between Olmo and v1.0.</d-footnote>, we can fit a power law to its reported losses<d-footnote>We fit the curve using Huber loss with L-BFGS-B.</d-footnote>.
@@ -218,13 +226,14 @@ Maybe a higher-level question would be:
 > What should academic (architecture) research have to demonstrate? Is a simple setup enough, or should results hold under frontier practices?
 
 ### Where I stand
-To some degree, I think sticking with the simpler setup still makes sense for now.
-My intuition is that gains are generally transferrable across various setups<d-footnote>Besides transfer across compute scale. I think it's pretty clear now that many things which work at small scale do not transfer to larger settings.</d-footnote>, and following existing procedures provides strong cross-validation with past work. 
-It would be nice to see additional experiments that adopt frontier setups, and maybe with enough momentum, the new settings would become the norm.
-However, compute is generally sparse in academia, and inertia is hard to stop, so I understand the hesitancy to adopt new and adjust existing experimental procedures.
+<!-- To some degree, I think sticking with the simpler setup still makes sense for now.
+My intuition is that gains are generally transferrable across various setups<d-footnote>Besides transfer across compute scale. I think it's pretty clear now that many things which work at small scale do not transfer to larger settings.</d-footnote>, and following existing procedures provides strong cross-validation with past work.  -->
+I find it unlikely that whatever notion of AGI or ASI will be solved at a scale which is obtainable for academia: scaling is likely a core factor.
+However, I believe that it is very possible for academia to introduce improvements that play a large role.
+Thus, experiments should aim to demonstrate how well proposed methodolgies hold up across model scale, and to do so, like I've alluded to in previous paragraphs, **experiments should fix tokens-per-parameter.**
 
-Regardless, I do think there are practices that are easier to adopt and are worth adopting.
-Like I've alluded to in previous paragraphs, the **main experiments should fix tokens-per-parameter**.
+It would be nice to see additional experiments that adopt more frontier training procedures, e.g., optimizer setup, hyperparameter optimization, MoE-utilization, to align better with best practices, and maybe with enough momentum, the new settings would become the norm.
+However, compute is generally sparse in academia, and inertia is hard to stop, so I understand the hesitancy to adopt new and adjust existing experimental procedures<d-footnote>For now, I think maintaining current training procedures makes sense unless works come out that clearly show trends established in "academic" settings do not transfer at all to "frontier" settngs, excluding scale.</d-footnote>.
 
 {% details Should TPP include embedding parameters? %}
 
@@ -281,6 +290,7 @@ While this might seem negligible, this difference corresponded to a compute effi
 ## Some closing thoughts
 
 If there's one thing you take away from this blog, it's that compute efficiency is a really effective metric to help evaluate scaling trends.
+To use it properly, train model across scale with the same TPP to mitigate confounders.
 
 There's no denying that the compute and resource gap between industry and academia has significantly widened in the past few years.
 The massive buildup in industry has led to shifts in experimental protocol to focus more on elucidating scaling potential, and academia has been slow to adapt.
@@ -292,3 +302,6 @@ Architecture papers often report latency and throughput to demonstrate their eff
 
 I'm unsure what modeling research both in industry and in academia will look like in the medium to long future.
 But, a conversation is needed more than ever to define the balance and role of academia in the age of scaling to ensure academic research can still be impactful instead of being relegated to a novelty. 
+
+### Acknowledgements
+Huge thanks to [Albert Gu](https://x.com/_albertgu), [Aditya Kusupati](https://adityakusupati.com), [Sasha Rush](https://rush-nlp.com), and [Michael Zhang](https://michaelzhang.xyz) (ordering based on last name) for their feedback on this blog.
