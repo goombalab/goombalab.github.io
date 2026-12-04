@@ -78,7 +78,7 @@
         ...axes, baseline: variants[0].key, defaultSeries: series[series.length - 1].key,
         initialSeries: series.some(s => s.key === pinned) ? pinned : undefined,
         gainLabel: value => `${value.toFixed(Math.abs(value - 1) < 0.0005 ? 5 : 3)}×`,
-        markerLabels: ['Within fit range (90M–350M)', 'Extrapolated (760M)'],
+        markerLabels: ['Within baseline fit range (90m-350M)', 'Requires baseline extrapolation (760M)'],
         caption: 'Compute efficiency relative to baseline Mamba-2'
       });
     }

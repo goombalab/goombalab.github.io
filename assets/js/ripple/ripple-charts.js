@@ -52,7 +52,7 @@
     const reference = data.referenceCompute || 1e20;
     const relative = Boolean(options.relative);
     const [filledLabel, openLabel] = options.markerLabels || [
-      relative ? 'Within each baseline’s fit range' : 'Within fit range', 'Extrapolated range'
+      'Within baseline fit range', 'Requires baseline extrapolation'
     ];
     const suppliedCE = type === 'efficiency' && data.series.every(s => Array.isArray(s.observations));
     const defaultSeries = options.defaultSeries || FINAL;
@@ -147,7 +147,7 @@
       const btn = node('button', { type: 'button', class: 'rc-point-target', 'data-series': series.key,
         'data-point-index': index + 1,
         'data-status': type === 'fit' ? 'observed' : point.inside ? 'within-fit-range' : 'extrapolated',
-        'aria-label': `${seriesLabel(series)}${point.scale ? ' ' + point.scale : ''}: compute ${point.c.toExponential(3)} FLOPs, loss ${point.loss.toFixed(3)}${type === 'efficiency' ? `, compute efficiency ${options.gainLabel ? gainLabel(point.ce) : `${point.ce.toFixed(2)} times`}, ${point.inside ? 'within fit range' : 'extrapolated fit'}` : `, predicted loss ${predict(point.c, fit, reference).toFixed(4)}`}` });
+        'aria-label': `${seriesLabel(series)}${point.scale ? ' ' + point.scale : ''}: compute ${point.c.toExponential(3)} FLOPs, loss ${point.loss.toFixed(3)}${type === 'efficiency' ? `, compute efficiency ${options.gainLabel ? gainLabel(point.ce) : `${point.ce.toFixed(2)} times`}, ${point.inside ? 'within baseline fit range' : 'requires baseline extrapolation'}` : `, predicted loss ${predict(point.c, fit, reference).toFixed(4)}`}` });
       btn.style.left = `${x}px`; btn.style.top = `${y}px`;
       if (type === 'efficiency') {
         bindSelection(btn, series.key, false);
