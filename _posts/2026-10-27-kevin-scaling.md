@@ -165,7 +165,7 @@ This can lead to some significant changes in our efficiency metrics later on, bu
 For now, let's move on to the second part: calculating compute efficiency!
 
 ### Compute efficiency across changes
-Following Equation \eqref{eq:ce}, we can plot out the compute efficiencies at each of the subsequent ladders and the original OLMo 3 baseline and analyze the trends.
+Following equation \eqref{eq:ce}, we can plot out the compute efficiencies at each of the subsequent ladders and the original OLMo 3 baseline and analyze the trends.
 While the default plot displays the compute efficiency of each version relative to Ripple v1.0, we also have a variant which baselines each ladder to the prior accepted version.
 The caveat here is that our fits are based on performance on Code `dolma_stack`, which is not reflective of the training distribution and probably not the only metric used.
 
@@ -240,15 +240,20 @@ Thus, experiments should aim to demonstrate how well proposed methodologies hold
 It would be nice to see additional experiments that adopt more frontier training procedures, e.g., optimizer setup, hyperparameter optimization, MoE-utilization, to align better with best practices, and maybe with enough momentum, the new settings would become the norm.
 However, compute is generally sparse in academia, and inertia is hard to stop, so I understand the hesitancy to adopt new and adjust existing experimental procedures<d-footnote>For now, I think maintaining current training procedures makes sense unless works come out that clearly show trends established in "academic" settings do not transfer at all to "frontier" settings, excluding scale.</d-footnote>.
 
-{% details Should TPP include embedding parameters? %}
+{% details Should TPP include embedding (non-backbone) parameters? %}
+
+Here, when I refer to "embedding", I am referring to *both* the input embedding and the output embedding layers.
+So, the total parameter count is the combination of backbone and embedding parameters.
 
 The answer is still contested.
 
 Kaplan utilized non-embedding parameter count to fit their scaling laws, while Chinchilla used total parameter count, and it is current consensus that Chinchilla's takeaways were more accurate.
 Follow-up work that attempted to reconcile Kaplan and Chinchilla attributed the differences to the smaller scale Kaplan tested on and Chinchilla's counting of embedding parameters <d-cite key="porian2024resolving,pearce2024reconciling"></d-cite>, while PaLM 2 found that non-embedding parameter count led to a better scaling fit <d-cite key="anil2023palm2"></d-cite>.
+Note that these original scaling law papers used tied embeddings, where the weights of the input and output embeddings were shared, but more recent releases have started to keep them untied.
 
-Consensus is also mixed in the research community, with papers counting embedding parameters <d-cite key="portes2025retrieval,li2024datacomp,ferbach2026logarithmic"></d-cite> and excluding embedding parameters <d-cite key="reflection2026beam,hu2024minicpm,magnusson2025datadecide"></d-cite>.
+Consensus is also mixed in the research community, with papers counting embedding parameters <d-cite key="portes2025retrieval,li2024datacomp,ferbach2026logarithmic"></d-cite>, excluding embedding parameters <d-cite key="reflection2026beam,hu2024minicpm"></d-cite>, and including only output embedding parameters <d-cite key="porian2024resolving,magnusson2025datadecide"></d-cite> under tied and untied settings.
 I have started using non-embedding TPP, as most of the heavy modeling is done by the backbone (especially if the embeddings are tied) and including the embedding parameter count can skew the training horizon more with smaller models, but either should be fine as long as the TPP value is consistent.
+Regardless, the FLOP calcuation should include the output embedding parameter count.
 
 {% enddetails %}
 
