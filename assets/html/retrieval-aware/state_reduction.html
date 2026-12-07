@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSM State Size Comparison</title>
+    <link rel="stylesheet" href="figures.css">
+    <style>
+        :root {
+            --gray-10: #f3f4f6;
+            --light-blue: #e0f2fe;
+            --border-slate: #cbd5e1;
+        }
+
+        body {
+            background-color: transparent;
+            color: #1e293b;
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .table-card {
+            background: white;
+            border-radius: 6px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            border: 1px solid #e2e8f0;
+            max-width: 100%;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+
+        .scroll-container {
+            overflow-x: hidden;
+            scrollbar-width: thin;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.7rem;
+            text-align: center;
+        }
+
+        th {
+            background-color: #f1f5f9;
+            color: #475569;
+            font-weight: 700;
+            padding: 0.4rem 0.2rem;
+            border-bottom: 2px solid #e2e8f0;
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+        }
+
+        td {
+            padding: 0.3rem 0.1rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .sticky-col {
+            position: sticky;
+            left: 0;
+            background: white;
+            z-index: 10;
+            text-align: left;
+            padding: 0.5rem;
+            max-width: 60px;
+            white-space: normal;
+            word-wrap: break-word;
+            border-right: 1px solid #e2e8f0;
+            font-weight: 600;
+        }
+
+        tr:hover td {
+            background-color: #f8fafc;
+        }
+
+        .bg-gray-shading { background-color: var(--gray-10) !important; }
+        .bg-blue-shading { background-color: var(--light-blue) !important; }
+
+        .divider-r { border-right: 2px solid var(--border-slate); }
+        .divider-b { border-bottom: 2px solid var(--border-slate); }
+
+        .cov-badge {
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .caption-area {
+            max-width: 1200px;
+            margin: 1.5rem auto 0 auto;
+            text-align: left;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            color: #475569;
+        }
+
+        .toggle-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .toggle-btn.active {
+            background-color: #2563eb;
+            color: white;
+            border-color: #2563eb;
+            box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
+        }
+
+        .hidden-row {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Heads Switcher -->
+    <div class="flex flex-col items-center mb-6">
+        <div class="inline-flex p-1 bg-slate-200 rounded-lg">
+            <button id="show-10" class="toggle-btn active px-8 py-2 rounded-md text-sm font-semibold">
+                10 Heads
+            </button>
+            <button id="show-20" class="toggle-btn px-8 py-2 rounded-md text-sm font-semibold text-slate-600">
+                20 Heads
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Table Card -->
+    <div class="table-card">
+        <div class="scroll-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th rowspan="2" class="sticky-col"># Heads</th>
+                        <th rowspan="2" class="divider-r">State Size</th>
+                        <th colspan="7" class="divider-r">Knowledge-Focused</th>
+                        <th colspan="6">Retrieval-Heavy</th>
+                    </tr>
+                    <tr>
+                        <th>ARC-C</th>
+                        <th>ARC-E</th>
+                        <th>PIQA</th>
+                        <th>WG</th>
+                        <th>HS</th>
+                        <th>OBQA</th>
+                        <th class="divider-r text-blue-600">COV</th>
+                        <th>LMB</th>
+                        <th>MMLU</th>
+                        <th>GSM8K</th>
+                        <th>SWDE</th>
+                        <th>KV-Ret</th>
+                        <th class="text-blue-600">COV</th>
+                    </tr>
+                </thead>
+
+                <!-- 10 HEADS DATA -->
+                <tbody id="tbody-10">
+                    <tr>
+                        <td rowspan="5" class="sticky-col align-top pt-4">10 Heads</td>
+                        <td class="divider-r bg-gray-shading">4</td>
+                        <td class="bg-gray-shading">36.8</td><td class="bg-gray-shading">68.0</td><td class="bg-gray-shading">74.9</td><td class="bg-gray-shading">60.0</td><td class="bg-gray-shading">60.0</td><td class="bg-gray-shading">36.4</td><td class="bg-gray-shading divider-r cov-badge">99.6</td>
+                        <td class="bg-blue-shading">50.4</td><td class="bg-blue-shading">36.8</td><td class="bg-blue-shading">26.7</td><td class="bg-blue-shading">69.1</td><td class="bg-blue-shading">70.0</td><td class="cov-badge bg-blue-shading">79.9</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">8</td>
+                        <td class="bg-gray-shading">37.3</td><td class="bg-gray-shading">68.5</td><td class="bg-gray-shading">74.5</td><td class="bg-gray-shading">60.3</td><td class="bg-gray-shading">61.0</td><td class="bg-gray-shading">36.4</td><td class="bg-gray-shading divider-r cov-badge">100.8</td>
+                        <td class="bg-blue-shading">50.4</td><td class="bg-blue-shading">40.0</td><td class="bg-blue-shading">29.5</td><td class="bg-blue-shading">69.5</td><td class="bg-blue-shading">88.0</td><td class="bg-blue-shading cov-badge">88.1</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">16</td>
+                        <td class="bg-gray-shading">38.0</td><td class="bg-gray-shading">68.4</td><td class="bg-gray-shading">72.9</td><td class="bg-gray-shading">60.2</td><td class="bg-gray-shading">58.5</td><td class="bg-gray-shading">36.0</td><td class="bg-gray-shading divider-r cov-badge">99.3</td>
+                        <td class="bg-blue-shading">52.4</td><td class="bg-blue-shading">39.5</td><td class="bg-blue-shading">31.0</td><td class="bg-blue-shading">70.0</td><td class="bg-blue-shading">93.5</td><td class="bg-blue-shading cov-badge">91.0</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">32</td>
+                        <td>37.2</td><td>68.6</td><td>74.2</td><td>60.4</td><td>59.0</td><td>36.0</td><td class="divider-r cov-badge">100.0</td>
+                        <td>53.0</td><td>41.0</td><td>32.0</td><td>70.9</td><td>97.1</td><td class="cov-badge">93.4</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">64</td>
+                        <td>37.6</td><td>69.0</td><td>74.6</td><td>60.5</td><td>62.0</td><td>36.8</td><td class="divider-r cov-badge">101.3</td>
+                        <td>54.2</td><td>42.1</td><td>34.4</td><td>71.1</td><td>99.0</td><td class="cov-badge">95.0</td>
+                    </tr>
+                </tbody>
+
+                <!-- 20 HEADS DATA -->
+                <tbody id="tbody-20" class="hidden-row">
+                    <tr>
+                        <td rowspan="5" class="sticky-col align-top pt-4">20 Heads</td>
+                        <td class="divider-r bg-gray-shading">4</td>
+                        <td class="bg-gray-shading">37.4</td><td class="bg-gray-shading">68.2</td><td class="bg-gray-shading">74.6</td><td class="bg-gray-shading">61.6</td><td class="bg-gray-shading">60.2</td><td class="bg-gray-shading">37.6</td><td class="bg-gray-shading divider-r cov-badge">101.0</td>
+                        <td class="bg-blue-shading">50.6</td><td class="bg-blue-shading">37.0</td><td class="bg-blue-shading">27.8</td><td class="bg-blue-shading">69.0</td><td class="bg-blue-shading">72.6</td><td class="cov-badge bg-blue-shading">81.0</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">8</td>
+                        <td class="bg-gray-shading">38.1</td><td class="bg-gray-shading">69.6</td><td class="bg-gray-shading">74.0</td><td class="bg-gray-shading">61.9</td><td class="bg-gray-shading">61.3</td><td class="bg-gray-shading">38.2</td><td class="bg-gray-shading divider-r cov-badge">102.1</td>
+                        <td class="bg-blue-shading">51.1</td><td class="bg-blue-shading">41.0</td><td class="bg-blue-shading">30.1</td><td class="bg-blue-shading">71.0</td><td class="bg-blue-shading">90.0</td><td class="bg-blue-shading cov-badge">90.0</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">16</td>
+                        <td class="bg-gray-shading">36.8</td><td class="bg-gray-shading">68.2</td><td class="bg-gray-shading">73.6</td><td class="bg-gray-shading">61.4</td><td class="bg-gray-shading">58.2</td><td class="bg-gray-shading">35.4</td><td class="bg-gray-shading divider-r cov-badge">99.3</td>
+                        <td class="bg-blue-shading">53.2</td><td class="bg-blue-shading">40.3</td><td class="bg-blue-shading">32.1</td><td class="bg-blue-shading">71.0</td><td class="bg-blue-shading">95.4</td><td class="bg-blue-shading cov-badge">92.1</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">32</td>
+                        <td>36.9</td><td>68.0</td><td>73.6</td><td>61.1</td><td>58.6</td><td>36.2</td><td class="divider-r cov-badge">99.5</td>
+                        <td>53.1</td><td>41.6</td><td>32.3</td><td>71.8</td><td>97.0</td><td class="cov-badge">93.3</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">64</td>
+                        <td>38.2</td><td>69.3</td><td>74.5</td><td>62.9</td><td>61.1</td><td>36.5</td><td class="divider-r cov-badge">101.9</td>
+                        <td>55.0</td><td>43.0</td><td>34.0</td><td>72.5</td><td>99.3</td><td class="cov-badge">95.8</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Caption Area Below Figure -->
+    <div class="caption-area">
+        <h2 class="text-base font-bold text-slate-900 mb-1">Reducing state size has minimal impact when retrieval is handled by attention.</h2>
+        <p class="mb-2">
+            Performance of hybrids distilled from <strong>Llama-3.2-1B</strong> with varying SSM state dimensions (<code>d_state</code>), keeping the top 10 and 20 retrieval-critical attention heads fixed.
+        </p>
+        <p class="text-sm">
+            Reducing <code>d_state</code> from 64 to 8 yields minimal performance loss across both knowledge-focused and retrieval-heavy tasks, showing that most retrieval load is offloaded to attention. Further reduction to 4 leads to degradation on retrieval-heavy tasks, suggesting that while attention handles the bulk of retrieval, the SSM still provides auxiliary support.
+        </p>
+    </div>
+
+    <script>
+        const btn10 = document.getElementById('show-10');
+        const btn20 = document.getElementById('show-20');
+        const tbody10 = document.getElementById('tbody-10');
+        const tbody20 = document.getElementById('tbody-20');
+
+        function setTab(active) {
+            if (active === '10') {
+                btn10.classList.add('active', 'text-white');
+                btn10.classList.remove('text-slate-600');
+                btn20.classList.remove('active', 'text-white');
+                btn20.classList.add('text-slate-600');
+                tbody10.classList.remove('hidden-row');
+                tbody20.classList.add('hidden-row');
+            } else {
+                btn20.classList.add('active', 'text-white');
+                btn20.classList.remove('text-slate-600');
+                btn10.classList.remove('active', 'text-white');
+                btn10.classList.add('text-slate-600');
+                tbody20.classList.remove('hidden-row');
+                tbody10.classList.add('hidden-row');
+            }
+        }
+
+        btn10.addEventListener('click', () => setTab('10'));
+        btn20.addEventListener('click', () => setTab('20'));
+    </script>
+
+</body>
+</html>

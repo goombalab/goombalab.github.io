@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ark: measured throughput</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1e293b;background:transparent;padding:4px 4px 10px}
+  .wrap{max-width:900px;margin:0 auto;background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:16px 14px} /* ark-card */
+  .tabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px}
+  .tabs button{font:inherit;font-size:12.5px;border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:5px 13px;cursor:pointer}
+  .tabs button.on{background:#0f172a;color:#fff;border-color:#0f172a}
+  .sub{text-align:center;font-size:12px;color:#64748b;margin-bottom:6px}
+  .box{position:relative;height:340px}
+  .note{font-size:11.5px;color:#64748b;text-align:center;margin-top:8px;font-style:italic;line-height:1.45}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tabs" id="tabs">
+    <button data-k="dp" class="on">Throughput vs. prompt length</button>
+    <button data-k="dg">Throughput vs. generation length</button>
+    <button data-k="pp">Prefill vs. prompt length</button>
+    <button data-k="pb">Prefill vs. batch size</button>
+  </div>
+  <div class="sub" id="sub"></div>
+  <div class="box"><canvas id="c"></canvas></div>
+  <div class="note">2B models on one H100. <span id="prefill-note" hidden>The prefill panels use separate sweeps, both with FlashAttention-4 in the hybrid’s attention layers. </span>Throughput counts tokens over the whole batch. Hover for exact values.</div>
+</div>
+<script>
+/* Figure 7 data: paper systems table and batch-8 prefill measurements. */
+const D = {
+  dp: {
+    sub: "Decode: varying prompt length (batch 8, 256 generated tokens)",
+    unit: "generated tokens / s",
+    x: "prompt length",
+    labels: ["64", "256", "1K", "2K", "4K", "8K", "16K", "32K", "64K"],
+    ark: [3114, 3021, 3015, 3028, 2980, 2910, 2789, 2613, 2437],
+    fa: [2998, 2935, 2649, 2495, 2269, 1915, 1503, 1042, 637],
+    gla: [1984, 1890, 1879, 1951, 1835, 1797, 1692, 1545, 1338]
+  },
+  dg: {
+    sub: "Decode: varying generation length (batch 8, 4K prompt)",
+    unit: "generated tokens / s",
+    x: "generated tokens",
+    labels: ["1", "16", "64", "256", "1K", "4K", "16K", "64K"],
+    ark: [2824, 2868, 2871, 2980, 2958, 2966, 2826, 2456],
+    fa: [2048, 2068, 2074, 2269, 2330, 2152, 1622, 818],
+    gla: [1779, 1803, 1808, 1835, 1825, 1911, 1807, 1511]
+  },
+  pp: {
+    sub: "Prefill: varying prompt length (batch 8)",
+    unit: "prompt tokens / s",
+    x: "prompt length",
+    labels: ["64", "256", "1K", "2K", "4K", "8K", "16K", "32K", "64K"],
+    ark: [85220.16, 109080.25, 117688.16, 118150.2, 118266.71, 120783.67, 115568.88, 109315.28, 95649.86],
+    fa: [94092.74, 134117.36, 139022.92, 133624.73, 128441.14, 120209.1, 97495.85, 72729.17, 48234.73],
+    gla: [50813.98, 95458.85, 99268.98, 97924.29, 97927.53, 98107.57, 96078.25, 89092.73, 79609.64]
+  },
+  pb: {
+    sub: "Prefill: varying batch size (16K prompt)",
+    unit: "prompt tokens / s",
+    x: "batch size",
+    labels: ["1", "2", "4", "8", "16"],
+    ark: [107761.2, 112018.19, 115661.18, 115568.88, 112021.78],
+    fa: [95765.05, 96915.09, 97120.86, 97188.75, 97458.27],
+    gla: [93660.71, 94426.52, 95949.77, 96078.25, 96166.24]
+  }
+};
+let chart;
+function show(k){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+  const d=D[k];document.getElementById('sub').textContent=d.sub;
+  document.getElementById('prefill-note').hidden=!VIEWS.prefill.includes(k);
+  const mk=(n,c,arr,w)=>({label:n,data:arr,borderColor:c,backgroundColor:c,borderWidth:w,pointRadius:4,pointHoverRadius:7,pointBorderColor:'#fff',pointBorderWidth:1.5,tension:.15});
+  const ds=[mk('Ark (10% target retention)','#7c5cd6',d.ark,2.5),mk('FlashAttention-4','#eb6834',d.fa,2),mk('Hybrid GLA 1:4','#199e70',d.gla,2)];
+  if(chart) chart.destroy();
+  chart=new Chart(document.getElementById('c'),{type:'line',data:{labels:d.labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:{duration:400},
+    interaction:{mode:'index',intersect:false},
+    plugins:{legend:{position:'top',labels:{boxWidth:14,boxHeight:3,color:'#334155'}},tooltip:{callbacks:{label:(c)=>`${c.dataset.label}: ${c.raw.toLocaleString()} tok/s`}}},
+    scales:{x:{title:{display:true,text:d.x,color:'#475569'},grid:{display:false},ticks:{color:'#64748b'}},
+      y:{beginAtZero:true,title:{display:true,text:d.unit,color:'#475569'},grid:{color:'#eef2f7'},ticks:{color:'#64748b',callback:(v)=>v>=1000?(v/1000)+'K':v}}}}});
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.k));
+/* Use the view query parameter to show only the decode or prefill charts. */
+const VIEWS={decode:['dp','dg'],prefill:['pp','pb']};   /* first entry is the tab shown by default */
+const keep=VIEWS[new URLSearchParams(location.search).get('view')]||['dp','dg','pp','pb'];
+document.querySelectorAll('#tabs button').forEach(b=>{if(!keep.includes(b.dataset.k))b.style.display='none'});
+if(keep.length===1)document.getElementById('tabs').style.display='none';
+show(keep[0]);
+</script>
+</body>
+</html>

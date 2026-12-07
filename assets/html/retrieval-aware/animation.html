@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3 Stages of Retrieval-Aware Distillation</title>
+    <link rel="stylesheet" href="figures.css">
+    <style>
+        .head-node { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .stage-card { cursor: pointer; transition: transform 0.2s, border-color 0.2s; }
+        .stage-card:hover { transform: translateY(-3px); }
+        .active-stage { border-color: #3b82f6; background-color: #eff6ff; }
+
+        /* Flow Animations */
+        .flow-path {
+            stroke-dasharray: 8;
+            stroke-dashoffset: 100;
+            opacity: 0.1;
+        }
+        .flow-active {
+            opacity: 0.6;
+            animation: dataFlow 0.6s linear forwards; /* Increased from 0.4s for smoother flow visibility */
+        }
+        @keyframes dataFlow { to { stroke-dashoffset: 0; } }
+
+        /* Ablation Effects */
+        .ablated-head {
+            fill: #334155 !important;
+            stroke: #475569 !important;
+            opacity: 0.5;
+            transform: scale(0.7);
+            transform-origin: center;
+        }
+        .saved-mvp {
+            stroke: #ef4444; /* Red halo */
+            stroke-width: 3px;
+            filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.6));
+        }
+
+        /* Score Popups */
+        .score-popup {
+            animation: floatUp 1s ease-out forwards;
+            opacity: 0;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(10px); opacity: 0; }
+            20% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { transform: translateY(-15px); opacity: 0; }
+        }
+
+        .pulse-text { animation: pulseText 1s infinite; }
+        @keyframes pulseText {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Distillation Training Effects */
+        .distill-pulse {
+            animation: distillPulse 1.5s infinite alternate;
+        }
+        @keyframes distillPulse {
+            0% { filter: drop-shadow(0 0 2px #a855f7); stroke: #a855f7; }
+            100% { filter: drop-shadow(0 0 12px #a855f7); stroke: #d8b4fe; }
+        }
+        .distill-path {
+            stroke-dasharray: 8;
+            stroke-dashoffset: 100;
+            animation: dataFlow 1s linear infinite;
+            stroke: #a855f7 !important;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body class="bg-transparent font-sans text-slate-200 m-0 p-0 flex flex-col items-center justify-center p-2">
+
+    <div class="max-w-6xl w-full bg-slate-900 rounded-xl shadow-lg border border-slate-800 overflow-hidden flex flex-col">
+
+        <!-- Compact Tab Controls -->
+        <div class="flex flex-nowrap justify-between sm:justify-center gap-1 sm:gap-4 px-2 sm:px-4 pt-4 pb-4 bg-transparent z-30 relative w-full overflow-x-auto hide-scrollbar">
+            <button id="stage0-btn" class="stage-btn flex-none sm:flex-initial px-2 py-1.5 sm:px-4 sm:py-2 rounded-md text-[8px] min-[400px]:text-[10px] sm:text-xs font-bold transition-colors bg-blue-600 text-white whitespace-nowrap" onclick="setStage(0)">
+                TEACHER <span class="hidden md:inline">MODEL</span>
+            </button>
+            <button id="stage1-btn" class="stage-btn flex-none sm:flex-initial px-2 py-1.5 sm:px-4 sm:py-2 rounded-md text-[8px] min-[400px]:text-[10px] sm:text-xs font-bold transition-colors bg-slate-800 text-slate-400 hover:bg-slate-700 whitespace-nowrap" onclick="setStage(1)">
+                STAGE 1<span class="hidden md:inline">: ABLATION SCORE</span>
+            </button>
+            <button id="stage2-btn" class="stage-btn flex-none sm:flex-initial px-2 py-1.5 sm:px-4 sm:py-2 rounded-md text-[8px] min-[400px]:text-[10px] sm:text-xs font-bold transition-colors bg-slate-800 text-slate-400 hover:bg-slate-700 whitespace-nowrap" onclick="setStage(2)">
+                STAGE 2<span class="hidden md:inline">: HYBRID SWAP</span>
+            </button>
+            <button id="stage3-btn" class="stage-btn flex-none sm:flex-initial px-2 py-1.5 sm:px-4 sm:py-2 rounded-md text-[8px] min-[400px]:text-[10px] sm:text-xs font-bold transition-colors bg-slate-800 text-slate-400 hover:bg-slate-700 whitespace-nowrap" onclick="setStage(3)">
+                STAGE 3<span class="hidden md:inline">: DISTILLATION</span>
+            </button>
+        </div>
+
+        <p id="ablation-legend" class="m-0 px-3 pb-2 text-xs text-slate-300 sm:px-4" hidden>
+            <strong>Stage 1 scores:</strong> Each score shows the retrieval accuracy after a head is knocked out. The heads with the lowest scores are kept.
+        </p>
+
+        <!-- Massive Neural Network Canvas -->
+        <div class="relative w-full bg-slate-900 overflow-hidden">
+
+            <svg id="nn-svg" viewBox="0 0 1000 550" class="w-full h-auto block" preserveAspectRatio="xMidYMid meet">
+                <g id="paths-group"></g>
+                <g id="layers-group"></g>
+                <g id="io-group"></g>
+                <g id="popups-group"></g>
+            </svg>
+        </div>
+    </div>
+
+    <script>
+        const pathsGroup = document.getElementById('paths-group');
+        const layersGroup = document.getElementById('layers-group');
+        const ioGroup = document.getElementById('io-group');
+        const popupsGroup = document.getElementById('popups-group');
+        const ablationLegend = document.getElementById('ablation-legend');
+
+        // Network Topology
+        const numLayers = 3;
+        const headsPerLayer = 10;
+        const canvasW = 1000;
+        const canvasH = 550;
+        const layerWidth = 840;
+        const layerHeight = 90;
+        const startX = (canvasW - layerWidth) / 2;
+        const startY = 390; // Bottom-up flow
+        const vSpacing = 110;
+
+        let networkNodes = [];
+        let isAnimating = false;
+        let animationId = 0;
+
+        // Specific heads that are "critical" for the retrieval task
+        const mvpHeads = ["L2-H3", "L2-H8", "L3-H4"];
+        const keptHeadClass = "head-node fill-blue-600 saved-mvp";
+        const wrongWords = ["DOG", "CAR", "MOON", "SHOE", "TREE", "BIRD", "FISH", "STAR", "ROAD"];
+
+        function initNetwork() {
+            layersGroup.innerHTML = '';
+            pathsGroup.innerHTML = '';
+            ioGroup.innerHTML = '';
+            popupsGroup.innerHTML = '';
+            networkNodes = [];
+
+            // 1. Draw Input Block (Bottom)
+            drawIOBox("input", startX, startY + 60, "KV-RETRIEVAL PROMPT", `{"id_1": "BIRD", "id_2": "APPLE", "id_3": "SHOE", ...} -> Get value for "id_2":`);
+
+            // 2. Draw Output Block (Top)
+            drawIOBox("output", startX, startY - (numLayers * vSpacing) - 25, "MODEL PREDICTION", "Waiting for forward pass...", true);
+
+            // 3. Draw Layers & Heads
+            for (let l = 1; l <= numLayers; l++) {
+                const y = startY - ((l - 1) * vSpacing);
+
+                // Layer Background
+                const layerBox = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                layerBox.setAttribute("x", startX);
+                layerBox.setAttribute("y", y - layerHeight/2);
+                layerBox.setAttribute("width", layerWidth);
+                layerBox.setAttribute("height", layerHeight);
+                layerBox.setAttribute("rx", "12");
+                layerBox.setAttribute("class", "fill-slate-800/50 stroke-slate-700 stroke-1");
+                layersGroup.appendChild(layerBox);
+
+                // Layer Text
+                const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                label.setAttribute("x", startX - 20);
+                label.setAttribute("y", y + 5);
+                label.setAttribute("text-anchor", "end");
+                label.setAttribute("class", "text-[12px] fill-slate-500 font-bold uppercase tracking-widest");
+                label.textContent = `L${l}`;
+                layersGroup.appendChild(label);
+
+                // Heads
+                const headSpacing = layerWidth / (headsPerLayer + 1);
+                for (let h = 1; h <= headsPerLayer; h++) {
+                    const hx = startX + (h * headSpacing);
+                    const id = `L${l}-H${h}`;
+                    const isMVP = mvpHeads.includes(id);
+
+                    networkNodes.push({ id, x: hx, y, l, h, isMVP });
+
+                    const shape = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    shape.setAttribute("cx", hx);
+                    shape.setAttribute("cy", y);
+                    shape.setAttribute("r", "20");
+                    shape.setAttribute("id", `shape-${id}`);
+                    shape.setAttribute("class", "head-node fill-blue-900/40 stroke-blue-400 stroke-[2px]");
+                    layersGroup.appendChild(shape);
+
+                    // Inner Label (ATT/SSM)
+                    const innerText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    innerText.setAttribute("x", hx);
+                    innerText.setAttribute("y", y + 3);
+                    innerText.setAttribute("text-anchor", "middle");
+                    innerText.setAttribute("id", `inner-text-${id}`);
+                    innerText.setAttribute("class", "text-[9px] font-bold fill-blue-300 pointer-events-none select-none transition-colors");
+                    innerText.textContent = "ATT";
+                    layersGroup.appendChild(innerText);
+
+                    // Final Score Text (hidden initially)
+                    const scoreLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    scoreLabel.setAttribute("x", hx);
+                    scoreLabel.setAttribute("y", y + 36);
+                    scoreLabel.setAttribute("text-anchor", "middle");
+                    scoreLabel.setAttribute("id", `score-label-${id}`);
+                    scoreLabel.setAttribute("class", "text-[10px] font-mono fill-slate-400 opacity-0 transition-opacity");
+                    layersGroup.appendChild(scoreLabel);
+
+                    // Paths connecting layer to layer
+                    if (l < numLayers) {
+                        const path = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                        path.setAttribute("x1", hx);
+                        path.setAttribute("y1", y - 25);
+                        path.setAttribute("x2", hx);
+                        path.setAttribute("y2", y - vSpacing + 25);
+                        path.setAttribute("class", "flow-path stroke-blue-500 stroke-2");
+                        pathsGroup.appendChild(path);
+                    }
+                }
+            }
+
+            // Input to Layer 1 paths
+            for (let h = 1; h <= headsPerLayer; h++) {
+                const hx = startX + (h * (layerWidth / (headsPerLayer + 1)));
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                path.setAttribute("x1", canvasW/2);
+                path.setAttribute("y1", startY + 60);
+                path.setAttribute("x2", hx);
+                path.setAttribute("y2", startY + 25);
+                path.setAttribute("class", "flow-path stroke-blue-500 stroke-2");
+                pathsGroup.appendChild(path);
+            }
+        }
+
+        function drawIOBox(id, x, y, title, content, isOutput = false) {
+            const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+
+            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rect.setAttribute("x", x);
+            rect.setAttribute("y", y);
+            rect.setAttribute("width", layerWidth);
+            rect.setAttribute("height", 75);
+            rect.setAttribute("rx", "6");
+            rect.setAttribute("class", "fill-slate-950 stroke-slate-700 stroke-1");
+
+            const titleNode = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            titleNode.setAttribute("x", x + 15);
+            titleNode.setAttribute("y", y + 22);
+            titleNode.setAttribute("id", `${id}-title`);
+            titleNode.setAttribute("class", "text-[10px] fill-slate-500 font-bold uppercase tracking-widest");
+            titleNode.textContent = title;
+
+            const contentNode = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            contentNode.setAttribute("x", x + 15);
+            contentNode.setAttribute("y", y + 45);
+            contentNode.setAttribute("id", `${id}-content`);
+            contentNode.setAttribute("class", `text-sm font-mono ${isOutput ? 'fill-slate-400' : 'fill-blue-300'}`);
+            contentNode.textContent = content;
+
+            group.appendChild(rect);
+            group.appendChild(titleNode);
+            group.appendChild(contentNode);
+            ioGroup.appendChild(group);
+        }
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        async function triggerFlow(success) {
+            const paths = document.querySelectorAll('.flow-path');
+            const flowColor = success ? 'stroke-emerald-400' : 'stroke-red-500';
+
+            paths.forEach(p => {
+                p.setAttribute("class", `flow-path flow-active ${flowColor} stroke-[3px]`);
+            });
+            await sleep(600); // Increased from 400 to make the pulse flow last slightly longer
+            paths.forEach(p => p.setAttribute("class", "flow-path stroke-blue-500 stroke-2"));
+        }
+
+        function createFloatingScore(x, y, text, isFail) {
+            const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            group.setAttribute("class", "score-popup");
+
+            const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            bg.setAttribute("x", x - 25);
+            bg.setAttribute("y", y - 15);
+            bg.setAttribute("width", 50);
+            bg.setAttribute("height", 24);
+            bg.setAttribute("rx", "4");
+            bg.setAttribute("class", isFail ? "fill-red-900/80 stroke-red-500" : "fill-emerald-900/80 stroke-emerald-500");
+
+            const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            txt.setAttribute("x", x);
+            txt.setAttribute("y", y + 2);
+            txt.setAttribute("text-anchor", "middle");
+            txt.setAttribute("class", `text-xs font-bold font-mono ${isFail ? 'fill-red-300' : 'fill-emerald-300'}`);
+            txt.textContent = text;
+
+            group.appendChild(bg);
+            group.appendChild(txt);
+            popupsGroup.appendChild(group);
+
+            setTimeout(() => group.remove(), 1000);
+        }
+
+        async function runScoring() {
+            animationId++;
+            const currentAnimation = animationId;
+            isAnimating = true;
+
+            const outputText = document.getElementById('output-content');
+            const outputTitle = document.getElementById('output-title');
+
+            // Fast loop through all heads
+            for (let i = 0; i < networkNodes.length; i++) {
+                if (currentAnimation !== animationId) return;
+
+                const node = networkNodes[i];
+                const shape = document.getElementById(`shape-${node.id}`);
+                const permScoreLabel = document.getElementById(`score-label-${node.id}`);
+
+                // 1. Ablate (Knock down)
+                outputTitle.textContent = `MODEL PREDICTION (ABLATING ${node.id})`;
+                const originalClass = shape.getAttribute("class");
+                shape.setAttribute("class", "head-node ablated-head");
+                outputText.textContent = "Computing...";
+                outputText.setAttribute("class", "text-sm font-mono fill-slate-500 pulse-text");
+
+                // 2. Data Flow
+                const success = !node.isMVP;
+                triggerFlow(success);
+                await sleep(500); // Increased from 300 to slow it down slightly
+
+                if (currentAnimation !== animationId) return;
+
+                // 3. Measure & Score
+                let scoreVal;
+                if (success) {
+                    outputText.textContent = "✔ Got: APPLE (Retrieval Success)";
+                    outputText.setAttribute("class", "text-sm font-bold font-mono fill-emerald-400");
+                    scoreVal = (0.95 + Math.random() * 0.04).toFixed(2);
+                    createFloatingScore(node.x, node.y - 30, scoreVal, false);
+                    permScoreLabel.textContent = scoreVal;
+                } else {
+                    const randWrong = wrongWords[Math.floor(Math.random() * wrongWords.length)];
+                    outputText.textContent = `✖ Got: ${randWrong} (Retrieval FAILED)`;
+                    outputText.setAttribute("class", "text-sm font-bold font-mono fill-red-400");
+                    scoreVal = (0.02 + Math.random() * 0.05).toFixed(2);
+                    createFloatingScore(node.x, node.y - 30, scoreVal, true);
+                    permScoreLabel.textContent = scoreVal;
+                    permScoreLabel.classList.remove("fill-slate-400");
+                    permScoreLabel.classList.add("fill-red-500", "font-bold");
+                }
+
+                permScoreLabel.classList.remove("opacity-0");
+                await sleep(700); // Increased from 400 to slow it down slightly
+
+                if (currentAnimation !== animationId) return;
+
+                // Reset Head (leave MVP highlighted if found)
+                if (!success) {
+                    shape.setAttribute("class", keptHeadClass);
+                } else {
+                    shape.setAttribute("class", originalClass);
+                }
+            }
+
+            if (currentAnimation !== animationId) return;
+
+            outputTitle.textContent = "MODEL PREDICTION (SCAN COMPLETE)";
+            outputText.textContent = "Ablation scan finished. Retrieval-critical heads identified.";
+            outputText.setAttribute("class", "text-sm font-mono fill-slate-500");
+
+            isAnimating = false;
+        }
+
+        function setStage(stage) {
+            animationId++; // Cancel current animation immediately
+            isAnimating = false;
+
+            initNetwork();
+            ablationLegend.hidden = stage !== 1;
+
+            // Update Tab UI
+            document.querySelectorAll('.stage-btn').forEach(el => {
+                el.classList.remove('bg-blue-600', 'text-white');
+                el.classList.add('bg-slate-800', 'text-slate-400');
+            });
+            const activeBtn = document.getElementById(`stage${stage}-btn`);
+            activeBtn.classList.remove('bg-slate-800', 'text-slate-400');
+            activeBtn.classList.add('bg-blue-600', 'text-white');
+
+            if (stage === 1) {
+                const scheduledAnimation = animationId;
+                setTimeout(() => {
+                    if (scheduledAnimation === animationId) runScoring();
+                }, 200);
+            }
+
+            if (stage >= 2) {
+
+                const outputTitle = document.getElementById('output-title');
+                if (outputTitle) outputTitle.textContent = "MODEL PREDICTION";
+
+                // Reset Output box if coming backwards from Stage 3
+                const outputText = document.getElementById('output-content');
+                if (outputText) {
+                    outputText.textContent = "Waiting for forward pass...";
+                    outputText.setAttribute("class", "text-sm font-mono fill-slate-400");
+                }
+
+                networkNodes.forEach(node => {
+                    const shape = document.getElementById(`shape-${node.id}`);
+                    const scoreLabel = document.getElementById(`score-label-${node.id}`);
+                    if (scoreLabel) scoreLabel.classList.add("opacity-0"); // hide scores for clean view
+
+                    if (node.isMVP) {
+                        shape.setAttribute("class", keptHeadClass);
+                    } else if (shape.tagName === 'circle') {
+                        // Morph to Small Square (SSM initialized with smaller dimension)
+                        const ssm = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                        ssm.setAttribute("x", node.x - 12);
+                        ssm.setAttribute("y", node.y - 12);
+                        ssm.setAttribute("width", "24");
+                        ssm.setAttribute("height", "24");
+                        ssm.setAttribute("rx", "6");
+                        ssm.setAttribute("id", `shape-${node.id}`);
+                        ssm.setAttribute("class", "head-node fill-emerald-900/60 stroke-emerald-400 stroke-[2px]");
+                        shape.parentNode.replaceChild(ssm, shape);
+
+                        const innerText = document.getElementById(`inner-text-${node.id}`);
+                        if (innerText) {
+                            innerText.textContent = "SSM";
+                            innerText.setAttribute("class", "text-[8px] font-bold fill-emerald-200 pointer-events-none select-none transition-colors");
+                        }
+                    }
+                });
+            }
+
+            if (stage === 3) {
+                const outputTitle = document.getElementById('output-title');
+                if (outputTitle) outputTitle.textContent = "MODEL PREDICTION (DISTILLATION SYNC)";
+
+                // Set Output block to show Teacher vs Student Match
+                const outputText = document.getElementById('output-content');
+                if (outputText) {
+                    outputText.innerHTML = `
+                        <tspan x="${startX + 15}" dy="0" class="fill-slate-500">Target (Teacher):  [0.82, -0.15, 0.99]</tspan>
+                        <tspan x="${startX + 15}" dy="22" class="fill-purple-400 font-bold pulse-text">Output (Student):  [0.81, -0.16, 0.98] ⟲</tspan>
+                    `;
+                }
+
+                // Start continuous distillation data flow
+                document.querySelectorAll('.flow-path').forEach(p => {
+                    p.classList.add("distill-path");
+                });
+
+                // Make the newly added SSM nodes pulse to represent "learning"
+                networkNodes.forEach(node => {
+                    if (!node.isMVP) {
+                        const ssm = document.getElementById(`shape-${node.id}`);
+                        if (ssm) ssm.classList.add("distill-pulse");
+                    }
+                });
+            }
+        }
+
+        // Run Init
+        setStage(0);
+    </script>
+</body>
+</html>

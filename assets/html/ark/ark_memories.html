@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ark: how Ark uses its two memories</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1e293b;background:transparent;padding:4px 2px 6px}
+  .wrap{max-width:680px;margin:0 auto;padding:4px 0}
+  .panels{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:22px}
+  .ttl{font-size:11.5px;font-weight:600;color:#475569;margin:0 0 2px 4px}
+  .box{position:relative}
+  .legend{display:flex;flex-wrap:wrap;justify-content:center;gap:5px 12px;margin:6px 0 0;list-style:none;font-size:11.5px;color:#475569}
+  .legend li{display:inline-flex;align-items:center;gap:5px}
+  .legend i{flex:none;width:11px;height:11px;border-radius:3px}
+  .cap{font-size:11px;color:#64748b;text-align:center;margin-top:6px}
+  @media (max-width:620px){.panels{grid-template-columns:minmax(0,1fr);gap:12px}}
+  body.dark .wrap{background:#fff;border-radius:14px;padding:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panels">
+    <section aria-labelledby="e1-title">
+      <div class="ttl" id="e1-title">Experiment 1 · force every entry into one memory</div>
+      <div class="box" style="height:330px"><canvas id="e1" role="img" aria-label="Experiment 1 accuracy by benchmark"></canvas></div>
+      <ul class="legend" id="e1-legend" aria-label="Experiment 1 routing conditions"></ul>
+    </section>
+    <section aria-labelledby="e2-title">
+      <div class="ttl" id="e2-title">Experiment 2 · move only the answer tokens</div>
+      <div class="box" style="height:190px"><canvas id="e2" role="img" aria-label="Experiment 2 accuracy by benchmark"></canvas></div>
+      <ul class="legend" id="e2-legend" aria-label="Experiment 2 routing conditions"></ul>
+    </section>
+  </div>
+  <div class="cap">Accuracy (%) of the same trained ~400M Ark, with routing overridden at inference and no change to the weights.</div>
+</div>
+<script>
+const fdaLabels = {
+  id:'fdaLabels',
+  afterDatasetsDraw(chart) {
+    const row = chart.data.labels.indexOf('FDA');
+    const {ctx} = chart;
+    ctx.save();
+    ctx.fillStyle = '#334155';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    chart.data.datasets.forEach((dataset, i) => {
+      const bar = chart.getDatasetMeta(i).data[row];
+      ctx.fillText(dataset.data[row] + '%', bar.x + 5, bar.y);
+    });
+    ctx.restore();
+  }
+};
+function hbars(id,labels,series,xmax){
+  const legend = document.getElementById(id + '-legend');
+  series.forEach(([name, color]) => {
+    const item = document.createElement('li');
+    const swatch = document.createElement('i');
+    swatch.style.backgroundColor = color;
+    swatch.setAttribute('aria-hidden', 'true');
+    item.append(swatch, name);
+    legend.append(item);
+  });
+  new Chart(document.getElementById(id),{type:'bar',plugins:[fdaLabels],
+    data:{labels,datasets:series.map(([n,c,d])=>({label:n,data:d,backgroundColor:c,borderRadius:3,barPercentage:.92,categoryPercentage:.8}))},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#1e293b',padding:7,cornerRadius:6,callbacks:{label:(c)=>`${c.dataset.label}: ${c.raw}%`}}},
+      scales:{x:{min:0,max:xmax,grid:{color:'#f1f5f9'},border:{display:false},ticks:{color:'#94a3b8',font:{size:10},stepSize:25}},
+        y:{grid:{display:false},border:{color:'#cbd5e1'},ticks:{color:'#475569',font:{size:10.5}}}}}});
+}
+/* Tables 12-13 of the paper */
+hbars('e1',['SWDE','FDA','SQuAD','LAMBADA','PIQA','WinoGrande','ARC-e'],[
+  ['Learned routing','#7c5cd6',[53.8,71.9,30.5,31.5,63.5,52.5,44.1]],
+  ['All KV cache','#7d8898',[27.8,35.7,30.2,26.6,63.0,51.0,41.9]],
+  ['All recurrent state','#c7cdd6',[5.9,0.0,4.5,0.6,61.9,53.0,41.5]]],100);
+hbars('e2',['SWDE','FDA','SQuAD','Mean'],[
+  ['Learned routing','#7c5cd6',[53.8,71.9,30.5,52.1]],
+  ['Answer tokens → recurrent state','#0f766e',[16.2,4.8,4.2,8.4]]],100);
+</script>
+<script>
+/* frameless on the light theme; on the dark theme keep a white panel behind the figure */
+(()=>{const dark=()=>{try{const t=parent.document.documentElement.getAttribute('data-theme');if(t)return t==='dark'}catch(e){}return matchMedia('(prefers-color-scheme: dark)').matches};
+ const set=()=>document.body.classList.toggle('dark',dark());set();
+ try{new MutationObserver(set).observe(parent.document.documentElement,{attributes:true,attributeFilter:['data-theme']})}catch(e){}})();
+</script>
+</body>
+</html>
