@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>From hybrid stacks to Ark: inside one layer, each token picks a memory</title>
+<style>
+  :root{
+    --ink:#18181b; --label:#71717a; --line:#d4d4d8; --panel-border:#e4e4e7; --soft:#f7f7f8;
+    --kv:#2E6DB4; --kv-bg:#E9F0FA; --kv-bd:#93b6e2; --kv-ink:#1d4f88;
+    --st:#D9730D; --st-bg:#FCEBD7; --st-bd:#efb27a; --st-ink:#8a4304;
+    --lav:#a78bfa; --lav-bg:#efeaff; --lav-ink:#4c3bcf;
+    --route-color:#94a3b8; --route-glow:rgba(148,163,184,.35);
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:transparent;overflow:hidden}
+  body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);padding:4px 0 6px}
+  #fitwrap{margin:0 auto;position:relative}
+  #root{width:640px;transform-origin:0 0;position:absolute;left:0;top:0}
+  .scene{position:relative;width:640px;height:312px}
+
+  /* ---------- phase A/B: layer stacks ---------- */
+  #cards{position:absolute;left:0;right:0;top:4px;display:flex;justify-content:center;gap:14px}
+  .hcard{width:182px;background:#fff;border:1px solid #ececef;border-radius:14px;padding:10px 10px 8px;display:flex;flex-direction:column;align-items:center}
+  .hstack{width:100%;display:flex;flex-direction:column;align-items:center}
+  .wire{width:1.5px;background:var(--line);margin:0 auto;flex:none}
+  .hstack>.wire{height:7px}
+  .vdots{font-size:13px;line-height:10px;color:#a1a1aa;margin:1px 0 3px}
+  .hbox{width:100%;text-align:center;font-size:10px;font-weight:600;border:1px solid;border-radius:6px;padding:4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hbox.lin{background:var(--st-bg);border-color:var(--st-bd);color:var(--st-ink)}
+  .hbox.exp{background:var(--kv-bg);border-color:var(--kv-bd);color:var(--kv-ink)}
+  .hbox.ark{background:var(--lav-bg);border-color:var(--lav);color:var(--lav-ink);font-weight:700}
+  .hname{margin-top:8px;font-size:11px;font-weight:700;color:#27272a;text-align:center}
+  .hname a{color:inherit;text-decoration:none;border-bottom:1px solid #c4c4ca}
+  .hname a:hover{border-bottom-color:#27272a}
+
+  /* ---------- phase C: one Ark layer, opened ---------- */
+  #frame{position:absolute;opacity:0;border:1.5px solid var(--lav);background:#fcfbff;border-radius:14px;overflow:hidden;z-index:2}
+  #inner{position:absolute;left:0;top:0;width:536px;height:238px;opacity:0}
+  .ftag{position:absolute;left:14px;top:10px;font-size:10px;font-weight:700;color:#6a52c8}
+  .panel{position:absolute;top:30px;border:1.2px solid var(--panel-border);background:#fff;border-radius:10px;padding:7px 8px 8px;display:flex;flex-direction:column;align-items:center;transition:border-color .25s,box-shadow .25s;z-index:1}
+  #cachePanel{left:26px;width:206px;height:116px}
+  #statePanel{right:26px;width:150px;height:116px}
+  #cachePanel.hot{border-color:var(--kv);box-shadow:0 0 0 2px rgba(46,109,180,.12)}
+  #statePanel.hot{border-color:var(--st);box-shadow:0 0 0 2px rgba(217,115,13,.12)}
+  .panel .title{font-size:11.5px;font-weight:700;margin-bottom:6px}
+  #cachePanel .title{color:var(--kv-ink)} #statePanel .title{color:var(--st-ink)}
+  .cache{display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:4px;width:100%;flex:1}
+  .cache .chip.ghost{visibility:hidden}
+
+  .mat-outer{position:relative;padding:4px;background:#fff;border-radius:7px;border:1.5px solid #e2e8f0;
+    box-shadow:0 8px 14px -4px rgba(0,0,0,.08),0 4px 6px -4px rgba(0,0,0,.08);transition:border-color .3s, box-shadow .3s}
+  .mat-outer.hot{border-color:var(--st);box-shadow:0 0 12px rgba(217,115,13,.35),0 8px 14px -4px rgba(0,0,0,.08)}
+  .container-size{width:76px;height:76px;position:relative}
+  .matrix-grid{display:grid;grid-template-rows:repeat(8,1fr);gap:1.5px;width:100%;height:100%}
+  .matrix-row{display:grid;grid-template-columns:repeat(8,1fr);gap:1.5px;border-radius:2px;position:relative}
+  .cell{border-radius:1.5px;background-color:#f1f5f9;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.05);transition:background-color .25s ease}
+  .row-forget-overlay{position:absolute;inset:0;background:linear-gradient(to right,rgba(255,255,255,.7),rgba(241,245,249,.2));opacity:0;transition:opacity .25s ease;pointer-events:none;border-radius:2px;z-index:2}
+  .row-forget-overlay.active{opacity:1}
+  .incoming{position:absolute;inset:4px;opacity:0;transform:scale(.35) translateY(60%);transition:transform .18s cubic-bezier(.34,1.56,.64,1),opacity .12s ease;pointer-events:none;z-index:3}
+  .incoming .cell{box-shadow:none}
+
+  #fork{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+  #fork path{fill:none;stroke:var(--line);stroke-width:1.5;transition:stroke .2s}
+  #fork path.on{stroke:var(--route-color);stroke-width:2;stroke-dasharray:4 5;animation:dash .6s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:18}}
+  .router-wrap{position:absolute;left:0;right:0;top:166px;display:flex;align-items:center;justify-content:center;gap:7px;z-index:1}
+  .router-text{font-size:8px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;transition:color .2s;width:46px;text-align:right}
+  .router-wrap .spacer{width:46px}
+  .router-node{width:32px;height:32px;border-radius:50%;background:#fff;border:1.5px solid #cbd5e1;display:flex;align-items:center;justify-content:center;
+    color:#64748b;transition:all .25s ease;position:relative;z-index:20}
+  .router-node svg{width:15px;height:15px}
+  .router-node.computing{border-color:var(--route-color);color:var(--route-color);box-shadow:0 0 12px var(--route-glow);transform:scale(1.1)}
+  .router-node.computing::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1.5px dashed var(--route-color);animation:spin 1.6s linear infinite}
+  @keyframes spin{100%{transform:rotate(360deg)}}
+
+  /* input tokens under the frame */
+  #row{position:absolute;left:0;right:0;top:262px;display:flex;justify-content:center;gap:5px;opacity:0}
+  #rowcap{position:absolute;left:0;right:0;top:292px;opacity:0}
+  .cap{font-size:8px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--label);text-align:center}
+  .chip{font-family:var(--mono);font-weight:700;font-size:10.5px;line-height:1;padding:5px 6px;border-radius:5px;border:1px solid;white-space:nowrap;
+    background:#f4f4f5;border-color:#d4d4d8;color:#3f3f46;
+    transition:background-color .22s ease,border-color .22s ease,color .22s ease,opacity .3s ease,box-shadow .25s ease}
+  .chip .sp{opacity:.4;font-weight:400}
+  .chip.kv{background:var(--kv-bg);border-color:var(--kv);color:var(--kv-ink)}
+  .chip.st{background:var(--st-bg);border-color:var(--st);color:var(--st-ink)}
+  #row .chip.next{box-shadow:0 0 0 2px rgba(167,139,250,.45)}
+  .fly{position:absolute;z-index:50;pointer-events:none;box-shadow:0 4px 10px rgba(24,24,27,.14)}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="fitwrap"><div id="root">
+  <div class="scene" id="scene">
+    <div id="cards"></div>
+
+    <div id="frame"><div id="inner">
+      <span class="ftag">One Ark layer</span>
+      <svg id="fork"><path id="pL"/><path id="pR"/></svg>
+      <div class="panel" id="cachePanel">
+        <div class="title">KV Cache</div>
+        <div class="cache" id="cache"></div>
+      </div>
+      <div class="panel" id="statePanel">
+        <div class="title">Recurrent State</div>
+        <div class="mat-outer" id="matOuter">
+          <div class="container-size"><div class="matrix-grid" id="memGrid"></div></div>
+          <div class="incoming" id="incoming"><div class="matrix-grid" id="inGrid"></div></div>
+        </div>
+      </div>
+      <div class="router-wrap">
+        <span class="router-text" id="router-text">Router</span>
+        <div class="router-node" id="router-node">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+        </div>
+        <span class="spacer"></span>
+      </div>
+    </div></div>
+
+    <div id="row"></div>
+    <div id="rowcap" class="cap">Input tokens</div>
+  </div>
+</div></div>
+
+<script>
+/* ---------------- data ---------------- */
+/* a slice of 8 sequence mixers from the middle of each model, bottom to top */
+const MODELS=[
+  {name:'Kimi K3', url:'https://arxiv.org/abs/2607.24653', layers:i=>(i%4===3)?['exp','MLA']:['lin','KDA']},
+  {name:'Qwen3.8-Flash-Next', url:'https://huggingface.co/Qwen/Qwen3.8-Flash-Next', layers:i=>(i%4===3)?['exp','Gated Attention']:['lin','Gated DeltaNet']},
+  {name:'Ark (ours)', url:null, layers:()=>['ark','Ark']},
+];
+/* [token, 1 = KV cache, 0 = recurrent state] */
+const TOKENS=[["The",0],["·secret",0],["·code",0],["·is",0],["·OM",1],["EGA",1],[".",1],["·Rain",0],["·falls",0]];
+const OPEN=4;                       // which Ark box (top to bottom) opens into the frame
+const FRAME={x:52,y:6,w:536,h:238};
+const N=8, KV='#2E6DB4', ST='#D9730D', NEUTRAL='#94a3b8', ST_HUE=28;
+const T={toRouter:480, think:260, decide:140, toMem:420, merge:320, settle:160};
+
+/* ---------------- helpers ---------------- */
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const STOP=Symbol('stop'), SPEED=2;   // 2 = twice as fast as the first draft
+let S=1, runId=0, paused=false, chips=[], memCells=[], memRows=[], inCells=[], state=[];
+async function wait(ms,id){ms/=SPEED;let t=0;while(t<ms){if(id!==runId)throw STOP;await sleep(40);if(!paused)t+=40}if(id!==runId)throw STOP}
+const scene=$('scene'), frame=$('frame'), inner=$('inner');
+function relTo(el,ref){const a=el.getBoundingClientRect(),b=ref.getBoundingClientRect();return{x:(a.left-b.left)/S,y:(a.top-b.top)/S,w:a.width/S,h:a.height/S}}
+const rel=el=>relTo(el,scene);
+const css=(el,o)=>Object.assign(el.style,o);
+const NOTR={transition:'none'};
+function hsl2rgb(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return[255*f(0),255*f(8),255*f(4)]}
+const rgb=a=>`rgb(${a.map(Math.round).join(',')})`;
+function setRoute(hex){document.documentElement.style.setProperty('--route-color',hex);document.documentElement.style.setProperty('--route-glow',hex+'59')}
+
+/* ---------------- build ---------------- */
+for(const [mi,m] of MODELS.entries()){
+  const boxes=[];for(let i=7;i>=0;i--){const [c,l]=m.layers(i);boxes.push(`<div class="hbox ${c}">${l}</div>`)}
+  const name=m.url?`<a href="${m.url}" target="_blank" rel="noopener">${m.name}</a>`:m.name;
+  $('cards').insertAdjacentHTML('beforeend',`<div class="hcard" id="h${mi}"><div class="hstack"><div class="vdots">⋮</div>${boxes.join('<div class="wire"></div>')}<div class="vdots" style="margin:3px 0 0">⋮</div></div><div class="hname">${name}</div></div>`);
+}
+const cards=[$('h0'),$('h1'),$('h2')];
+const openBox=cards[2].querySelectorAll('.hbox')[OPEN-1];
+const chipHTML=t=>t.startsWith('·')?`<span class="sp">·</span>${t.slice(1)}`:t;
+function makeChip(i){const c=document.createElement('span');c.className='chip';c.innerHTML=chipHTML(TOKENS[i][0]);return c}
+
+function buildLayer(){
+  document.querySelectorAll('.fly').forEach(e=>e.remove());
+  const row=$('row');row.innerHTML='';chips=TOKENS.map((_,i)=>{const c=makeChip(i);row.appendChild(c);return c});
+  $('cache').innerHTML='';
+  const mg=$('memGrid'),ig=$('inGrid');mg.innerHTML='';ig.innerHTML='';memCells=[];memRows=[];inCells=[];state=[];
+  for(let r=0;r<N;r++){
+    const rw=document.createElement('div');rw.className='matrix-row';
+    const ov=document.createElement('div');ov.className='row-forget-overlay';rw.appendChild(ov);
+    const irow=document.createElement('div');irow.className='matrix-row';
+    for(let c=0;c<N;c++){
+      const cell=document.createElement('div');cell.className='cell';
+      const v=hsl2rgb(ST_HUE,30+20*Math.random(),92+4*Math.random());state.push(v);cell.style.backgroundColor=rgb(v);rw.appendChild(cell);memCells.push(cell);
+      const ic=document.createElement('div');ic.className='cell';irow.appendChild(ic);inCells.push(ic);
+    }
+    mg.appendChild(rw);memRows.push(rw);ig.appendChild(irow);
+  }
+  ['cachePanel','statePanel','matOuter'].forEach(i=>$(i).classList.remove('hot'));
+  $('router-node').classList.remove('computing');$('router-text').style.color='';
+  $('pL').classList.remove('on');$('pR').classList.remove('on');setRoute(NEUTRAL);
+}
+/* router -> each memory, drawn in the layer's own coordinates (fixed size, so no measuring needed) */
+function layoutFork(){
+  const W=FRAME.w, cx=W/2, ry=166, a={x:26+103,y:30+116}, b={x:W-26-75,y:30+116}, hm=(ry+a.y)/2+2, q=6;
+  $('fork').setAttribute('viewBox',`0 0 ${W} ${FRAME.h}`);
+  $('pL').setAttribute('d',`M${cx},${ry} V${hm+q} Q${cx},${hm} ${cx-q},${hm} H${a.x+q} Q${a.x},${hm} ${a.x},${hm-q} V${a.y}`);
+  $('pR').setAttribute('d',`M${cx},${ry} V${hm+q} Q${cx},${hm} ${cx+q},${hm} H${b.x-q} Q${b.x},${hm} ${b.x},${hm-q} V${b.y}`);
+}
+
+/* ---------------- phases ---------------- */
+function showStacks(){                     // phase A, instantly
+  cards.forEach(c=>css(c,{...NOTR,transform:'',opacity:'1'}));
+  cards[2].querySelectorAll('.hbox,.wire,.vdots,.hname').forEach(e=>css(e,{...NOTR,opacity:'1'}));
+  css(frame,{...NOTR,opacity:'0'});css(inner,{...NOTR,opacity:'0'});
+  css($('row'),{...NOTR,opacity:'0'});css($('rowcap'),{...NOTR,opacity:'0'});
+  buildLayer();
+}
+/* A -> B: the hybrids slide into the middle and give way to one Ark stack */
+async function merge(id){
+  const ease='cubic-bezier(.45,0,.2,1)', a=rel(cards[2]), dx=320-(a.x+a.w/2);
+  for(const c of cards.slice(0,2)){const r=rel(c);
+    css(c,{transition:`transform .45s ${ease},opacity .35s ease .08s`,transform:`translateX(${320-(r.x+r.w/2)}px)`,opacity:'0'})}
+  css(cards[2],{transition:`transform .45s ${ease}`,transform:`translateX(${dx}px)`});
+  await wait(950,id);
+}
+/* B -> C: one Ark box grows into the layer frame */
+async function expand(id){
+  const b=rel(openBox), ease='cubic-bezier(.45,0,.2,1)';
+  css(frame,{...NOTR,left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px',borderRadius:'6px',background:'var(--lav-bg)',opacity:'1'});
+  void frame.offsetWidth;
+  css(frame,{transition:`left .4s ${ease},top .4s ${ease},width .4s ${ease},height .4s ${ease},border-radius .4s ${ease},background-color .4s ease`,
+    left:FRAME.x+'px',top:FRAME.y+'px',width:FRAME.w+'px',height:FRAME.h+'px',borderRadius:'14px',background:'#fcfbff'});
+  cards[2].querySelectorAll('.hbox,.wire,.vdots,.hname').forEach(e=>css(e,{transition:'opacity .18s ease',opacity:'0'}));
+  css(cards[2],{transition:'opacity .25s ease .15s',opacity:'0'});
+  await wait(820,id);
+  css(inner,{transition:'opacity .25s ease',opacity:'1'});
+  css($('row'),{transition:'opacity .25s ease .08s',opacity:'1'});css($('rowcap'),{transition:'opacity .25s ease .08s',opacity:'1'});
+  await wait(700,id);
+}
+async function moveTo(el,t,ms,id){
+  el.style.transition=`transform ${ms/SPEED}ms cubic-bezier(.4,0,.2,1),opacity .2s ease,background-color .22s ease,border-color .22s ease,color .22s ease`;
+  el.style.transform=`translate(${t.x-el.__x}px,${t.y-el.__y}px)`;await wait(ms,id);
+}
+async function step(i,id,k){
+  const toCache=TOKENS[i][1]===1, cls=toCache?'kv':'st', col=toCache?KV:ST, chip=chips[i];
+  chip.classList.add('next');await wait(160*k,id);
+  const r0=rel(chip), fly=chip.cloneNode(true);fly.classList.remove('next');fly.classList.add('fly');
+  css(fly,{left:r0.x+'px',top:r0.y+'px'});fly.__x=r0.x;fly.__y=r0.y;scene.appendChild(fly);
+  const rn=rel($('router-node'));
+  await moveTo(fly,{x:rn.x+rn.w/2-r0.w/2,y:rn.y+rn.h+6},T.toRouter*k,id);
+  setRoute(NEUTRAL);$('router-node').classList.add('computing');
+  await wait(T.think*k,id);
+  setRoute(col);$('router-text').style.color=col;fly.classList.add(cls);chip.classList.add(cls);chip.classList.remove('next');
+  const path=$(toCache?'pL':'pR');path.classList.add('on');
+  $(toCache?'cachePanel':'statePanel').classList.add('hot');
+  await wait(T.decide*k,id);
+  if(toCache){
+    const ghost=makeChip(i);ghost.classList.add(cls,'ghost');$('cache').appendChild(ghost);
+    const rs=rel(ghost);
+    await moveTo(fly,{x:rs.x,y:rs.y},T.toMem*k,id);
+    ghost.classList.remove('ghost');fly.remove();
+  }else{
+    const rm=rel($('matOuter'));
+    await moveTo(fly,{x:rm.x+rm.w/2-r0.w/2,y:rm.y+rm.h-r0.h+4},T.toMem*k,id);
+    const a=[...Array(N)].map(()=>Math.random()**1.6), b=[...Array(N)].map(()=>Math.random()**1.6), inc=[], wt=[];
+    for(let j=0;j<N*N;j++){const w=a[Math.floor(j/N)]*b[j%N];wt.push(w);const v=hsl2rgb(ST_HUE,85,88-40*w);inc.push(v);inCells[j].style.backgroundColor=rgb(v)}
+    fly.style.opacity='0';$('matOuter').classList.add('hot');
+    memRows.forEach(r=>r.querySelector('.row-forget-overlay').classList.add('active'));
+    const inEl=$('incoming');inEl.style.opacity='1';inEl.style.transform='scale(1) translateY(0)';
+    await wait(T.merge*k,id);
+    memRows.forEach(r=>r.querySelector('.row-forget-overlay').classList.remove('active'));
+    for(let j=0;j<N*N;j++){const g=.06+.5*wt[j];const m=state[j].map((v,c)=>v*(1-g)+inc[j][c]*g);state[j]=m;memCells[j].style.backgroundColor=rgb(m)}
+    inEl.style.opacity='0';
+    await wait(180*k,id);inEl.style.transition='none';inEl.style.transform='scale(.35) translateY(60%)';void inEl.offsetWidth;inEl.style.transition='';
+    fly.remove();
+  }
+  $('router-node').classList.remove('computing');$('router-text').style.color='';setRoute(NEUTRAL);
+  path.classList.remove('on');$('cachePanel').classList.remove('hot');$('statePanel').classList.remove('hot');$('matOuter').classList.remove('hot');
+  await wait(T.settle*k,id);
+}
+/* C -> A */
+async function restart(id){
+  for(const e of [frame,$('row'),$('rowcap')])css(e,{transition:'opacity .25s ease',opacity:'0'});
+  await wait(500,id);
+  showStacks();
+  cards.forEach(c=>css(c,{...NOTR,opacity:'0',transform:'translateY(8px)'}));void scene.offsetWidth;
+  cards.forEach((c,i)=>css(c,{transition:`opacity .25s ease ${i*60}ms,transform .25s ease ${i*60}ms`,opacity:'1',transform:''}));
+  await wait(700,id);
+}
+async function play(){
+  const id=++runId;
+  try{
+    showStacks();
+    while(true){
+      await wait(3200,id);                 // hybrids
+      await merge(id); await wait(1100,id);  // one stack of Ark layers
+      await expand(id);                    // open one layer
+      for(let i=0;i<TOKENS.length;i++)await step(i,id,i<2?1:.65);
+      await wait(2800,id);
+      await restart(id);
+    }
+  }catch(e){if(e!==STOP)throw e}
+}
+
+/* ---------------- fit + start ---------------- */
+function fit(){
+  const root=$('root'), W=640;
+  S=Math.min(1,(document.documentElement.clientWidth-4)/W);
+  root.style.transform=S<1?`scale(${S})`:'';
+  css($('fitwrap'),{width:W*S+'px',height:root.offsetHeight*S+'px'});
+}
+addEventListener('resize',fit);addEventListener('load',fit);setTimeout(fit,300);
+layoutFork();showStacks();fit();
+play();
+</script>
+</body>
+</html>

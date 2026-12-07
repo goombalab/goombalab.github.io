@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hybrid Models Retrieval Benchmarks</title>
+    <link rel="stylesheet" href="figures.css">
+    <style>
+        :root {
+            --gray-10: #f3f4f6;
+            --light-blue: #e0f2fe;
+            --border-slate: #cbd5e1;
+        }
+
+        body {
+            background-color: transparent;
+            color: #1e293b;
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .table-card {
+            background: white;
+            border-radius: 6px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            border: 1px solid #e2e8f0;
+            max-width: 100%;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+
+        .scroll-container {
+            overflow-x: hidden;
+            scrollbar-width: thin;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.7rem;
+            text-align: center;
+        }
+
+        th {
+            background-color: #f1f5f9;
+            color: #475569;
+            font-weight: 700;
+            padding: 0.4rem 0.2rem;
+            border-bottom: 2px solid #e2e8f0;
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+        }
+
+        td {
+            padding: 0.3rem 0.1rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .sticky-col {
+            position: sticky;
+            left: 0;
+            background: white;
+            z-index: 10;
+            text-align: left;
+            padding: 0.5rem;
+            max-width: 110px;
+            min-width: 90px;
+            white-space: normal;
+            word-wrap: break-word;
+            border-right: 1px solid #e2e8f0;
+            font-weight: 600;
+        }
+
+        tr:hover td {
+            background-color: #f8fafc;
+        }
+
+        .bg-gray-shading { background-color: var(--gray-10) !important; }
+        .bg-blue-shading { background-color: var(--light-blue) !important; }
+
+        .divider-r { border-right: 2px solid var(--border-slate); }
+        .divider-b { border-bottom: 2px solid var(--border-slate); }
+
+        .cov-badge {
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .caption-area {
+            max-width: 1200px;
+            margin: 1.5rem auto 0 auto;
+            text-align: left;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            color: #475569;
+        }
+
+        .toggle-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .toggle-btn.active {
+            background-color: #2563eb;
+            color: white;
+            border-color: #2563eb;
+            box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
+        }
+
+        .hidden-row {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Model Switcher -->
+    <div class="flex justify-center mb-6">
+        <div class="inline-flex p-1 bg-slate-200 rounded-lg">
+            <button id="show-llama" class="toggle-btn active px-6 py-2 rounded-md text-sm font-semibold">
+                Llama-3.2-1B
+            </button>
+            <button id="show-qwen" class="toggle-btn px-6 py-2 rounded-md text-sm font-semibold text-slate-600">
+                Qwen2.5-1.5B
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Table Card -->
+    <div class="table-card">
+        <div class="scroll-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th rowspan="2" class="sticky-col">Model</th>
+                        <th rowspan="2" class="divider-r"># Att<br>Heads</th>
+                        <th colspan="7" class="divider-r">Knowledge-Focused</th>
+                        <th colspan="6">Retrieval-Heavy</th>
+                    </tr>
+                    <tr>
+                        <th>ARC-C</th>
+                        <th>ARC-E</th>
+                        <th>PIQA</th>
+                        <th>WG</th>
+                        <th>HS</th>
+                        <th>OBQA</th>
+                        <th class="divider-r text-blue-600">COV</th>
+                        <th>LMB</th>
+                        <th>MMLU</th>
+                        <th>GSM8K</th>
+                        <th>SWDE</th>
+                        <th>KV-Ret</th>
+                        <th class="text-blue-600">COV</th>
+                    </tr>
+                </thead>
+
+                <!-- LLAMA DATASET -->
+                <tbody id="llama-tbody">
+                    <tr>
+                        <td rowspan="6" class="sticky-col align-top pt-4">Hybrid Llama-3.2-1B</td>
+                        <td class="divider-r bg-gray-shading">0</td>
+                        <td class="bg-gray-shading">38.0</td><td class="bg-gray-shading">69.3</td><td class="bg-gray-shading">74.2</td><td class="bg-gray-shading">61.7</td><td class="bg-gray-shading">61.0</td><td class="bg-gray-shading">36.6</td><td class="bg-gray-shading divider-r cov-badge">101.4</td>
+                        <td class="bg-blue-shading">50.7</td><td class="bg-blue-shading">39.2</td><td class="bg-blue-shading">25.1</td><td class="bg-blue-shading">27.7</td><td class="bg-blue-shading">13.2</td><td class="cov-badge bg-blue-shading">49.2</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">5</td>
+                        <td class="bg-gray-shading">36.8</td><td class="bg-gray-shading">69.4</td><td class="bg-gray-shading">73.7</td><td class="bg-gray-shading">60.8</td><td class="bg-gray-shading">58.8</td><td class="bg-gray-shading">36.8</td><td class="bg-gray-shading divider-r cov-badge">100.1</td>
+                        <td class="bg-blue-shading">53.6</td><td class="bg-blue-shading">40.3</td><td class="bg-blue-shading">30.0</td><td class="bg-blue-shading">66.0</td><td class="bg-blue-shading">90.0</td><td class="cov-badge bg-blue-shading">88.3</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">10</td>
+                        <td class="bg-gray-shading">37.6</td><td class="bg-gray-shading">69.0</td><td class="bg-gray-shading">74.6</td><td class="bg-gray-shading">60.5</td><td class="bg-gray-shading">62.0</td><td class="bg-gray-shading">36.8</td><td class="bg-gray-shading divider-r cov-badge">101.3</td>
+                        <td class="bg-blue-shading">54.2</td><td class="bg-blue-shading">42.1</td><td class="bg-blue-shading">34.4</td><td class="bg-blue-shading">71.1</td><td class="bg-blue-shading">99.0</td><td class="bg-blue-shading cov-badge">95.0</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">20</td>
+                        <td>38.2</td><td>69.3</td><td>74.5</td><td>62.9</td><td>61.1</td><td>36.5</td><td class="divider-r cov-badge">101.9</td>
+                        <td>55.0</td><td>43.0</td><td>34.0</td><td>72.5</td><td>99.3</td><td class="cov-badge">95.8</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">30</td>
+                        <td>39.3</td><td>69.3</td><td>75.0</td><td>61.5</td><td>62.2</td><td>38.4</td><td class="divider-r cov-badge">102.9</td>
+                        <td>54.0</td><td>43.4</td><td>33.1</td><td>70.4</td><td>98.0</td><td class="cov-badge">94.3</td>
+                    </tr>
+                    <tr class="divider-b">
+                        <td class="divider-r">512</td>
+                        <td>37.8</td><td>70.1</td><td>74.4</td><td>61.7</td><td>62.7</td><td>39.4</td><td class="divider-r cov-badge">103.0</td>
+                        <td>56.0</td><td>45.0</td><td>35.8</td><td>75.3</td><td>99.4</td><td class="cov-badge">98.2</td>
+                    </tr>
+                    <tr class="bg-slate-50">
+                        <td class="sticky-col italic text-slate-500">Llama-3.2-1B (Teacher)</td>
+                        <td class="divider-r">512</td>
+                        <td>38.1</td><td>68.5</td><td>74.4</td><td>59.7</td><td>60.8</td><td>34.6</td><td class="divider-r cov-badge">100.0</td>
+                        <td>60.1</td><td>46.0</td><td>33.1</td><td>78.6</td><td>99.3</td><td class="cov-badge">100.0</td>
+                    </tr>
+                </tbody>
+
+                <!-- QWEN DATASET -->
+                <tbody id="qwen-tbody" class="hidden-row">
+                    <tr>
+                        <td rowspan="6" class="sticky-col align-top pt-4">Hybrid Qwen2.5-1.5B</td>
+                        <td class="divider-r bg-gray-shading">0</td>
+                        <td class="bg-gray-shading">46.5</td><td class="bg-gray-shading">76.3</td><td class="bg-gray-shading">75.5</td><td class="bg-gray-shading">64.0</td><td class="bg-gray-shading">65.1</td><td class="bg-gray-shading">40.0</td><td class="bg-gray-shading divider-r cov-badge">99.1</td>
+                        <td class="bg-blue-shading">53.6</td><td class="bg-blue-shading">51.9</td><td class="bg-blue-shading">26.8</td><td class="bg-blue-shading">32.1</td><td class="bg-blue-shading">16.0</td><td class="cov-badge bg-blue-shading">52.1</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">5</td>
+                        <td class="bg-gray-shading">47.1</td><td class="bg-gray-shading">76.0</td><td class="bg-gray-shading">75.8</td><td class="bg-gray-shading">62.9</td><td class="bg-gray-shading">65.7</td><td class="bg-gray-shading">40.2</td><td class="bg-gray-shading divider-r cov-badge">99.2</td>
+                        <td class="bg-blue-shading">56.6</td><td class="bg-blue-shading">53.2</td><td class="bg-blue-shading">35.3</td><td class="bg-blue-shading">78.0</td><td class="bg-blue-shading">90.0</td><td class="cov-badge bg-blue-shading">90.4</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r bg-gray-shading">10</td>
+                        <td class="bg-gray-shading">47.1</td><td class="bg-gray-shading">75.8</td><td class="bg-gray-shading">75.6</td><td class="bg-gray-shading">63.0</td><td class="bg-gray-shading">65.3</td><td class="bg-gray-shading">40.4</td><td class="bg-gray-shading divider-r cov-badge">99.0</td>
+                        <td class="bg-blue-shading">57.1</td><td class="bg-blue-shading">55.4</td><td class="bg-blue-shading">40.5</td><td class="bg-blue-shading">81.0</td><td class="bg-blue-shading">100.0</td><td class="bg-blue-shading cov-badge">96.4</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">20</td>
+                        <td>45.0</td><td>76.3</td><td>76.0</td><td>62.4</td><td>65.9</td><td>41.2</td><td class="divider-r cov-badge">98.9</td>
+                        <td>57.5</td><td>56.3</td><td>40.5</td><td>81.3</td><td>100.0</td><td class="cov-badge">96.9</td>
+                    </tr>
+                    <tr>
+                        <td class="divider-r">30</td>
+                        <td>45.9</td><td>76.4</td><td>76.1</td><td>63.4</td><td>66.1</td><td>41.2</td><td class="divider-r cov-badge">99.5</td>
+                        <td>58.0</td><td>57.0</td><td>43.1</td><td>81.6</td><td>100.0</td><td class="cov-badge">98.1</td>
+                    </tr>
+                    <tr class="divider-b">
+                        <td class="divider-r">336</td>
+                        <td>48.2</td><td>77.6</td><td>75.9</td><td>63.6</td><td>67.5</td><td>40.0</td><td class="divider-r cov-badge">100.5</td>
+                        <td>60.1</td><td>59.8</td><td>42.6</td><td>81.4</td><td>100.0</td><td class="cov-badge">99.3</td>
+                    </tr>
+                    <tr class="bg-slate-50">
+                        <td class="sticky-col italic text-slate-500">Qwen2.5-1.5B (Teacher)</td>
+                        <td class="divider-r">336</td>
+                        <td>46.4</td><td>76.6</td><td>75.9</td><td>63.3</td><td>68.2</td><td>40.4</td><td class="divider-r cov-badge">100.0</td>
+                        <td>60.0</td><td>60.1</td><td>43.8</td><td>82.5</td><td>100.0</td><td class="cov-badge">100.0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Caption Area Below Figure -->
+    <div class="caption-area">
+        <h2 class="text-base font-bold text-slate-900 mb-1">Hybrid models recover teacher performance with few retrieval-critical heads</h2>
+        <p>
+            Benchmark accuracy for hybrids distilled from Llama-3.2-1B and Qwen2.5-1.5B as the number of retained attention heads varies.
+            Coverage (COV) is computed as the ratio of the model and teacher group-mean scores.
+        </p>
+    </div>
+
+    <script>
+        const btnLlama = document.getElementById('show-llama');
+        const btnQwen = document.getElementById('show-qwen');
+        const bodyLlama = document.getElementById('llama-tbody');
+        const bodyQwen = document.getElementById('qwen-tbody');
+
+        function setTab(target) {
+            if (target === 'llama') {
+                btnLlama.classList.add('active', 'text-white');
+                btnLlama.classList.remove('text-slate-600');
+                btnQwen.classList.remove('active', 'text-white');
+                btnQwen.classList.add('text-slate-600');
+                bodyLlama.classList.remove('hidden-row');
+                bodyQwen.classList.add('hidden-row');
+            } else {
+                btnQwen.classList.add('active', 'text-white');
+                btnQwen.classList.remove('text-slate-600');
+                btnLlama.classList.remove('active', 'text-white');
+                btnLlama.classList.add('text-slate-600');
+                bodyQwen.classList.remove('hidden-row');
+                bodyLlama.classList.add('hidden-row');
+            }
+        }
+
+        btnLlama.addEventListener('click', () => setTab('llama'));
+        btnQwen.addEventListener('click', () => setTab('qwen'));
+    </script>
+
+</body>
+</html>
