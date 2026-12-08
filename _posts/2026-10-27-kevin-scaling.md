@@ -1,10 +1,11 @@
 ---
 layout: distill
+slug: compute-efficiency
 title: Evaluate with Cross-Entropy? No, Compute Efficiency!
 description: Academic architecture research in the age of scaling.
 tags: []
 giscus_comments: false
-date: 2026-10-27
+date: 2026-12-07
 featured: false
 
 authors:
@@ -253,7 +254,7 @@ Note that these original scaling law papers used tied embeddings, where the weig
 
 Consensus is also mixed in the research community, with papers counting embedding parameters <d-cite key="portes2025retrieval,li2024datacomp,ferbach2026logarithmic"></d-cite>, excluding embedding parameters <d-cite key="reflection2026beam,hu2024minicpm"></d-cite>, and including only output embedding parameters <d-cite key="porian2024resolving,magnusson2025datadecide"></d-cite> under tied and untied settings.
 I have started using non-embedding TPP, as most of the heavy modeling is done by the backbone (especially if the embeddings are tied) and including the embedding parameter count can skew the training horizon more with smaller models, but either should be fine as long as the TPP value is consistent.
-Regardless, the FLOP calcuation should include the output embedding parameter count.
+Regardless, the FLOP calculation should include the output embedding parameter count.
 
 {% enddetails %}
 
@@ -314,4 +315,4 @@ I'm unsure what modeling research both in industry and in academia will look lik
 But, a conversation is needed more than ever to define the balance and role of academia in the age of scaling to ensure academic research can still be impactful instead of being relegated to a novelty. 
 
 ### Acknowledgements
-Huge thanks to [Albert Gu](https://x.com/_albertgu), [Aditya Kusupati](https://adityakusupati.com), [Sasha Rush](https://rush-nlp.com), and [Michael Zhang](https://michaelzhang.xyz) (ordering based on last name) for their feedback on this blog.
+Huge thanks to [Albert Gu](https://x.com/_albertgu), [Aditya Kusupati](https://adityakusupati.com), [Sasha Rush](https://rush-nlp.com), [Dan Zhang](https://x.com/DZhang50), [Michael Zhang](https://michaelzhang.xyz) (ordering based on last name) for their feedback on this blog.
